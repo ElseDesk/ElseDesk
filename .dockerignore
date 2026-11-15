@@ -1,0 +1,21 @@
+# Keep image build contexts small and clean. The images run `npm ci` + `tsc` from
+# source, so host node_modules and compiled output must NOT be copied in.
+node_modules
+**/node_modules
+dist
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+.git
+.env
+docs
+test
+# The gate/ops/cli images build from the repo root (context: .) and only COPY packages/
+# + the root config. These are separate build contexts (their own Dockerfiles) or dev-only,
+# so keep them out of the root context.
+infra
+streamers
+scripts
+.claude
+*.log
+.DS_Store

@@ -1,0 +1,14 @@
+{
+  "name": "@elsedesk/e2e",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test -c playwright.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "tesseract.js": "7.0.0"
+  }
+}

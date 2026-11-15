@@ -1,0 +1,110 @@
+name: weekly
+
+# The real EPHEMERAL VPS run (both streamers) — WEEKLY (Tuesday) and via the manual "Run" button. The
+# VPS run is slow and PAID, so it is never in the PR gate. (The LOCAL suite already runs per-PR +
+# per-merge in ci.yml, so it is not repeated here.) Weekly, not nightly: the repo sits idle for long
+# stretches, so a nightly run is mostly waste; weekly still catches world-drift (a new Ubuntu AMI, base
+# images, apt). See docs/dev/ci.md.
+#
+# Cleanup is TWO guards (see scripts/release/e2e-vps.sh): the wrapper's shell `trap` (immediate, every
+# normal/failed/cancelled exit) + the `reap` job below (the backstop for a hard-killed runner). Because
+# the VPS run is weekly, the coupled reaper runs weekly too — it is its own floor, no separate schedule.
+#
+# Goes live once this file is on the default branch (main): GitHub registers schedule/workflow_dispatch
+# from the default branch only. Everything it needs is in place — the two secrets are set
+# (E2E_AWS_ROLE_ARN, E2E_VPS_SSH_KEY), AWS access is via OIDC (short-lived creds, no stored key), and
+# the actions are SHA-pinned.
+on:
+  # schedule removed for now — manual runs only
+  workflow_dispatch: {} # the manual "Run" button
+
+permissions:
+  contents: read
+  id-token: write # AWS OIDC — the vps + reap jobs assume a role for short-lived creds (no stored key)
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+jobs:
+  vps:
+    name: "e2e → vps (${{ matrix.streamer }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Guacamole renders on the default Ubuntu 24.04; Selkies needs 26.04 — on 24.04 the host
+        # userns restriction makes its desktop black, and (unlike the local runner) we can't sysctl
+        # the box mid-install. See ROADMAP + the run step's note.
+        include:
+          - { streamer: guacamole, ubuntu: "24.04" }
+          - { streamer: selkies, ubuntu: "26.04" }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - name: Install dependencies (npm ci)
+        run: npm ci
+      - name: Install Chrome for Playwright
+        run: npx playwright install --with-deps chrome
+      - name: Install ffmpeg (records run videos)
+        run: npx playwright install ffmpeg
+
+      # OIDC → short-lived AWS creds (no stored access key). Pinned to a full SHA (repo rule).
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@517a711dbcd0e402f90c77e7e2f81e849156e31d # v6.2.2
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+
+      - name: Write the VPS SSH key (matches the AWS key-pair)
+        run: |
+          mkdir -p ~/.ssh
+          # Trailing newline: some OpenSSH builds reject a key file whose last line has none.
+          printf '%s\n' "${{ secrets.E2E_VPS_SSH_KEY }}" > ~/.ssh/E2E_SSH_KEY_FILE.pem
+          chmod 600 ~/.ssh/E2E_SSH_KEY_FILE.pem
+
+      # AWS_PROFILE="" → the script uses the OIDC env creds, not the local E2E_AWS_PROFILE_NAME profile.
+      # The script creates a throwaway box (tagged gh-run-id=$GITHUB_RUN_ID so the reap job can find
+      # it), installs the real installer, runs the tests, DELETES it. E2E_UBUNTU_VERSION comes from the
+      # matrix: Guacamole on 24.04, Selkies on 26.04 (24.04's userns restriction renders Selkies black).
+      - name: Run e2e suite on an ephemeral VPS (${{ matrix.streamer }})
+        run: AWS_PROFILE="" STREAMER=${{ matrix.streamer }} E2E_UBUNTU_VERSION=${{ matrix.ubuntu }} npm run test:e2e:vps:ephemeral
+
+      # The HTML report (videos + traces + screenshots) as a downloadable artifact, pass or fail —
+      # same as the local suite in ci.yml. One per streamer (the matrix runs on separate runners), so
+      # the name carries ${{ matrix.streamer }} to avoid a clash. Review with `npx playwright show-report`.
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: e2e-vps-report-${{ matrix.streamer }}
+          path: playwright-report/
+          retention-days: 7
+
+  # The orphan reaper — the leak backstop. Runs AFTER the vps jobs on its OWN runner (`if: always()`),
+  # so it still fires if a vps runner was hard-killed before its trap could tear the box down. It
+  # terminates this run's box (found by the gh-run-id tag) plus any older stray e2e box. It needs no
+  # extra IAM (DescribeInstances + TerminateInstances are already in the role) and no npm deps — just
+  # the aws CLI (preinstalled on ubuntu-latest) and the shell reaper.
+  reap:
+    name: cleanup
+    needs: [vps]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@517a711dbcd0e402f90c77e7e2f81e849156e31d # v6.2.2
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+      - name: Reap this run's box + any older stray
+        run: AWS_PROFILE="" GH_RUN_ID=${{ github.run_id }} sh scripts/release/e2e-vps-reap.sh

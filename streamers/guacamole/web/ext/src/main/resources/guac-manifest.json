@@ -1,0 +1,6 @@
+{
+  "guacamoleVersion": "1.6.0",
+  "name": "ElseDesk auth (trusted header + one connection from env)",
+  "namespace": "elsedesk-auth",
+  "authProviders": ["org.elsedesk.guacamole.ElseDeskAuthProvider"]
+}

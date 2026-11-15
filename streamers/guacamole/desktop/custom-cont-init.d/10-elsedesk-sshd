@@ -1,0 +1,28 @@
+#!/usr/bin/with-contenv bash
+# Internal SSH server so Guacamole can transfer files over SFTP (host→desktop drag-drop).
+# NOT exposed — port 22 is
+# not published; only guacd reaches it on the private Docker network. It is the file-
+# transfer route because this image's xrdp is built without FUSE (RDP drive redirection
+# can't surface files in-session).
+set -e
+
+# The RDP + SFTP account password. Comes from the RDP_PASSWORD env the CLI generates
+# (falls back to the image default only if unset). "abc" is the image's built-in user.
+: "${RDP_PASSWORD:=abc}"
+echo "abc:${RDP_PASSWORD}" | chpasswd
+
+# Allow password SFTP (that's how Guacamole authenticates), no root login.
+mkdir -p /etc/ssh/sshd_config.d
+printf 'PasswordAuthentication yes\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/10-elsedesk.conf
+
+# sshd needs a runtime dir + host keys.
+mkdir -p /run/sshd
+ssh-keygen -A
+
+# Where Guacamole drops uploads; make sure it exists and abc owns it.
+mkdir -p /config/Desktop
+chown abc:abc /config/Desktop 2>/dev/null || true
+
+# Start sshd (daemonizes, so this init returns).
+/usr/sbin/sshd
+echo "[elsedesk] internal sshd started for SFTP file transfer"

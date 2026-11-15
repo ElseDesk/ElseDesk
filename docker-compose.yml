@@ -1,0 +1,167 @@
+# ElseDesk — the chassis. Never changes when the streamer is swapped.
+#
+#   browser ─TLS→ caddy ──forward-auth──→ gate ──(mailbox files)──→ ops (privileged)
+#                   │                                                    │
+#                   └──proxy──→ streamer ── home ──→ encrypted data volume
+#
+# Run with a streamer overlay, e.g.:
+#   COMPOSE_FILE=docker-compose.yml:infra/compose/guacamole.yml docker compose up --build
+# The setup CLI writes COMPOSE_FILE (and the rest) into .env for you.
+#
+# ELSEDESK_STACK names this stack (default "elsedesk"). Every project/network/volume name
+# derives from it, so a second stack (e.g. ELSEDESK_STACK=elsedesk-test, its own ports + data
+# dir) runs beside the first without colliding — used by the e2e tests. Unset = the
+# default, so the production/normal-dev path is byte-identical to before. See architecture.md.
+name: ${ELSEDESK_STACK:-elsedesk}
+
+# ---- networks: only the desktop and caddy touch the internet ----
+networks:
+  edge: # internet-facing; caddy lives here (Let's Encrypt + serving)
+    name: ${ELSEDESK_STACK:-elsedesk}-edge
+  app: # internal (no internet): caddy ↔ gate ↔ streamer web endpoint
+    name: ${ELSEDESK_STACK:-elsedesk}-app
+    internal: true
+
+volumes:
+  mailbox: # RAM only: the command/status bridge between gate and ops
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=16m,noexec,nosuid,nodev"
+  # On disk: password hashes (survives reboot). See SECURITY.md for the honest limit.
+  # Marked external because setup creates it and seeds creds.json into it BEFORE the stack
+  # starts (ops/gate need creds at boot) — so its lifecycle is ours, not compose's. This
+  # also silences compose's "already exists / not created by Compose" warning. Because
+  # `compose down -v` won't remove an external volume, the guide's removal recipe (and the
+  # e2e teardown) removes it explicitly.
+  state:
+    external: true
+    name: ${ELSEDESK_STACK:-elsedesk}_state
+  caddy_data:
+  caddy_config:
+
+services:
+  # One-shot: make the data dir a SHARED mount so ops' gocryptfs mount reaches the
+  # desktop. Briefly root-on-host; runs a fixed script and exits. See SECURITY.md.
+  mount-init:
+    build: ./infra/mount-init
+    privileged: true
+    pid: host
+    network_mode: none
+    environment:
+      DATA_HOST_DIR: ${DATA_HOST_DIR:?set DATA_HOST_DIR in .env}
+    restart: "no"
+
+  # The privileged half: crypto + Docker socket, NO network listener.
+  ops:
+    build:
+      context: .
+      dockerfile: packages/ops/Dockerfile
+    depends_on:
+      mount-init:
+        condition: service_completed_successfully
+    init: true # reap the backgrounded gocryptfs mount process
+    network_mode: none
+    cap_add:
+      - SYS_ADMIN # needed to mount FUSE
+    devices:
+      - "/dev/fuse"
+    security_opt:
+      - apparmor:unconfined # FUSE mount inside a container
+    volumes:
+      - mailbox:/mailbox
+      - state:/state
+      - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: ${DATA_HOST_DIR}
+        # Under /mnt on purpose: recent Ubuntu (24.04+) ships a host AppArmor profile on
+        # /usr/bin/fusermount3 that refuses FUSE mounts outside a fixed allow-list — and it
+        # applies even though this container is apparmor:unconfined. /mnt is on that list;
+        # /data was not, so the gocryptfs unlock failed with "Permission denied". The host
+        # dir (DATA_HOST_DIR) is unchanged — only ops' internal view moves. See architecture.md.
+        target: /mnt/elsedesk
+        bind:
+          propagation: rshared
+    environment:
+      MAILBOX_DIR: /mailbox
+      STATE_DIR: /state
+      DATA_DIR: /mnt/elsedesk
+      DATA_HOST_DIR: ${DATA_HOST_DIR}
+      # Which compose project ops belongs to — it filters its own containers by this label
+      # (restart-all). Must match this stack's project name (see ELSEDESK_STACK at the top).
+      COMPOSE_PROJECT: ${ELSEDESK_STACK:-elsedesk}
+      STREAMER: ${STREAMER:-guacamole}
+      # Streamer helper services ops bounces on "restart everything" (empty when the
+      # desktop IS the streamer, e.g. Selkies). Set by setup per streamer.
+      STREAMER_HELPERS: ${STREAMER_HELPERS:-}
+      DESKTOP_IMAGE: ${DESKTOP_IMAGE:?set by the streamer overlay}
+      DESKTOP_NETWORKS: ${DESKTOP_NETWORKS:?set by the streamer overlay}
+      DESKTOP_NAME: ${DESKTOP_NAME:-elsedesk-desktop}
+      DESKTOP_MEM_BYTES: ${DESKTOP_MEM_BYTES:-0}
+      DESKTOP_PIDS_LIMIT: ${DESKTOP_PIDS_LIMIT:-4096}
+      DESKTOP_CPU_SHARES: ${DESKTOP_CPU_SHARES:-512}
+      DESKTOP_SHM_SIZE_BYTES: ${DESKTOP_SHM_SIZE_BYTES:-1073741824}
+      DESKTOP_UID: ${DESKTOP_UID:-911}
+      DESKTOP_READONLY_ROOT: ${DESKTOP_READONLY_ROOT:-0}
+      DESKTOP_EXTRA_ENV: ${DESKTOP_EXTRA_ENV:-}
+    restart: unless-stopped
+    logging: # chassis logs: small cap; they never see session content
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+  # The web-facing half: powerless. Login, session, panel; can only drop mailbox files.
+  gate:
+    build:
+      context: .
+      dockerfile: packages/gate/Dockerfile
+    networks: [app]
+    read_only: true # the gate writes nothing to its own filesystem
+    cap_drop: [ALL] # web-facing: strip every Linux capability
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      - mailbox:/mailbox
+      - state:/state:ro # gate only READS the hashes
+    environment:
+      PORT: "8000"
+      STATE_DIR: /state
+      MAILBOX_DIR: /mailbox
+      # No session secret: the session is one opaque in-memory token in the gate
+      # (no signing, no expiry). See packages/gate/src/session.ts.
+      STREAMER: ${STREAMER:-guacamole}
+      # Where the gate lives: "" = no decoy (login at /login); "/<word>" = hidden entrance.
+      # Empty is the normal no-decoy value. The gate re-validates a hand-edited value
+      # (bad -> ""). See prefix.ts / docs/design/decoy-front.md.
+      GATE_BASE: ${GATE_BASE:-}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+  # The front door — the only thing exposed.
+  caddy:
+    image: caddy:2.11.4
+    depends_on: [gate]
+    networks: [edge, app]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TLS_LINE: ${TLS_LINE:-}
+      # "" = no decoy (gate paths at the root); "/<word>" = hidden entrance. Empty is a
+      # valid value here, so no default is needed. See infra/caddy/Caddyfile + prefix.ts.
+      GATE_BASE: ${GATE_BASE:-}
+      GATE_UPSTREAM: gate:8000
+      STREAMER_UPSTREAM: ${STREAMER_UPSTREAM:?set by the streamer overlay}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }

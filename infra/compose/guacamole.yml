@@ -1,0 +1,77 @@
+# Streamer overlay: Guacamole over RDP (the DEFAULT).
+#
+# Three parts: our xrdp desktop (built here, run by ops) + guacd (the RDP→web proxy) +
+# the Guacamole web app. The two browser-facing helpers (guacd, web) get NO internet —
+# they sit only on internal networks — so a backdoored streamer cannot leak outward.
+#
+# Auth: Guacamole runs OUR one-class extension (streamers/guacamole/web/ext/). Caddy vouches for the
+# visitor with a Remote-User header after the gate approves; the extension serves the
+# one RDP connection from the env below. No Guacamole password, no login handoff.
+#
+#   caddy ─app→ guacamole(web) ─guac→ guacd ─desklink→ desktop(xrdp)   desktop ─egress→ internet
+#
+# Use: COMPOSE_FILE=docker-compose.yml:infra/compose/guacamole.yml
+# ELSEDESK_STACK names the stack (see docker-compose.yml); default keeps today's names.
+name: ${ELSEDESK_STACK:-elsedesk}
+
+networks:
+  guac: # web app ↔ guacd
+    name: ${ELSEDESK_STACK:-elsedesk}-guac
+    internal: true
+  desklink: # guacd ↔ desktop (RDP)
+    name: ${ELSEDESK_STACK:-elsedesk}-desklink
+    internal: true
+  egress: # the desktop's internet (ops also ensures this exists at unlock time)
+    name: ${ELSEDESK_STACK:-elsedesk}-egress
+
+services:
+  # Build-only: makes `docker compose --profile build build` produce the desktop image.
+  # Ops runs the real desktop container itself; this never starts (profile-gated).
+  desktop:
+    profiles: ["build"]
+    build:
+      context: ./streamers/guacamole/desktop
+    image: elsedesk-desktop-guac
+
+  # guacd: turns RDP into Guacamole's wire protocol. No internet.
+  # 1.6.0 = the only maintained line (fixes CVE-2024-35164). Digest = the multi-arch
+  # index, so both amd64 and arm64 get the same pinned bytes.
+  guacd:
+    image: guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f
+    networks: [guac, desklink]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+  # The Guacamole web app + our auth extension. Browser-facing, NO internet.
+  # The RDP_*/CONN_NAME env is read by the extension (streamers/guacamole/web/ext/) — it is the
+  # replacement for the old generated user-mapping.xml.
+  guacamole:
+    build:
+      context: ./streamers/guacamole/web
+    image: elsedesk-guacamole
+    depends_on: [guacd]
+    networks: [app, guac]
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACD_PORT: "4822"
+      WEBAPP_CONTEXT: ROOT
+      GUAC_USER: ${GUAC_USER:-elsedesk} # the only Remote-User value the extension accepts
+      RDP_HOST: ${RDP_HOST:-elsedesk-desktop}
+      RDP_PORT: "3389"
+      RDP_USER: ${RDP_USER:-elsedesk}
+      RDP_PASSWORD: ${RDP_PASSWORD:?set RDP_PASSWORD in .env}
+      # Neutral default: this string becomes the browser-tab title in the desktop
+      # (stealth — the login page is unbranded, the tab should be too).
+      CONN_NAME: ${CONN_NAME:-Desktop}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+  # Caddy vouches for the visitor to Guacamole with this username (set-only header;
+  # see infra/caddy/Caddyfile). Same value the extension expects (GUAC_USER above).
+  caddy:
+    environment:
+      STREAMER_USER: ${GUAC_USER:-elsedesk}

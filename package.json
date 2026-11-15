@@ -1,0 +1,41 @@
+{
+  "name": "elsedesk",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "description": "A real Linux desktop in the cloud, in the browser, behind a password. Encrypted at rest, with a duress password. Alpha.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/gate",
+    "packages/ops",
+    "packages/cli",
+    "test/e2e"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b && npm run typecheck -w test/e2e",
+    "clean": "tsc -b --clean",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit && scripts/ci/check-compose.sh && scripts/ci/lint-sh.sh",
+    "test:unit": "npm run build && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results.xml test/*.test.mjs",
+    "test:e2e": "playwright test -c test/e2e/playwright.config.ts --project=local-guacamole --project=local-selkies",
+    "test:e2e:vps": "playwright test -c test/e2e/playwright.config.ts --project=vps-guacamole --project=vps-selkies",
+    "test:e2e:vps:ephemeral": "sh scripts/release/e2e-vps.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.10.2",
+    "eslint": "10.7.0",
+    "eslint-config-prettier": "10.1.8",
+    "globals": "17.7.0",
+    "prettier": "3.9.5",
+    "typescript": "5.7.2",
+    "typescript-eslint": "8.63.0"
+  }
+}

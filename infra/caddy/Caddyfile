@@ -1,0 +1,71 @@
+# The front door — the ONLY thing exposed to the internet.
+#
+#   the gate's paths  → the gate (login, panel, the forward-auth check). Always reachable.
+#   else              → check the gate first; only if it says OK, proxy to the streamer.
+#
+# GATE_BASE decides where the gate lives:
+#   ""        → no decoy: the gate is at the root (/login, /panel, …); a stranger is sent
+#               to /login, like a normal login-walled site (good behind a tunnel/VPN).
+#   "/<word>" → decoy on: the gate moves under the word (/<word>/login, …) and the gate
+#               turns every other request into a blank 404 instead of a redirect.
+# Caddy stays a dumb relay: the decoy-vs-redirect decision is entirely in the gate; here we
+# only route the gate's paths and strip proxy fingerprints. See docs/design/decoy-front.md.
+#
+# Everything is driven by env vars so one file serves every mode:
+#   SITE_ADDRESS       ":80" for local http, or a hostname (domain / sslip.io) for auto-HTTPS
+#   TLS_LINE           "" (auto), "tls internal" (self-signed), or "tls you@example.com"
+#   GATE_BASE          "" (no decoy, gate at /login) or "/<word>" (hidden entrance)
+#   GATE_UPSTREAM      gate:8000
+#   STREAMER_UPSTREAM  guacamole:8080  (Guacamole)  or  desktop:3000  (Selkies)
+#   STREAMER_USER      the username Caddy vouches for on every proxied request. Read by
+#                      our Guacamole auth extension (streamers/guacamole/web/ext/); Selkies ignores it.
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	{$TLS_LINE:}
+
+	# Trim server fingerprinting; add HSTS (browsers ignore it over plain http). We strip
+	# BOTH Server (from Caddy) and Via (added by reverse_proxy) so the decoy 404 carries no
+	# "a Caddy proxy lives here" tell — see docs/design/decoy-front.md §4.
+	header -Server
+	header -Via
+	header Strict-Transport-Security "max-age=31536000;"
+
+	# The gate's pages, at GATE_BASE ("" = at the root, /login …; or "/<word>" = a hidden
+	# entrance). We list the gate's exact paths (not a /<word>/* subtree) so no chosen word
+	# can ever swallow a desktop path. The trailing {$GATE_BASE:} matches the bare entrance
+	# /<word> (the gate redirects it to /<word>/login); when GATE_BASE is empty it is inert.
+	# No auth is needed to reach the login page itself.
+	@gate path {$GATE_BASE:}/login {$GATE_BASE:}/logout {$GATE_BASE:}/panel {$GATE_BASE:}/panel/* {$GATE_BASE:}/unlocking {$GATE_BASE:}/status {$GATE_BASE:}/health {$GATE_BASE:}
+	handle @gate {
+		reverse_proxy {$GATE_UPSTREAM:gate:8000}
+	}
+
+	# Everything else is the desktop/streamer — but only after the gate approves.
+	# We expand forward-auth by hand so we can STRIP the WebSocket upgrade headers from
+	# the auth subrequest (a streamer's WebSocket is an upgrade; if those headers reach
+	# the auth endpoint it could mishandle them). The real request keeps its upgrade
+	# headers, so the stream still connects.
+	handle {
+		reverse_proxy {$GATE_UPSTREAM:gate:8000} {
+			method GET
+			rewrite {$GATE_BASE:}/auth
+			header_up -Upgrade
+			header_up -Connection
+			@ok status 2xx
+			handle_response @ok
+			# non-2xx is returned to the browser as-is: normally a 303 to the login page,
+			# in decoy mode the gate's boring 404 (the whole decoy mechanism).
+		}
+		# Auth passed → proxy to the streamer, vouching for the visitor. Guacamole's
+		# auth is OUR extension (streamers/guacamole/web/ext/), and it trusts exactly this header.
+		# A plain set REPLACES any client-sent value, so it cannot be forged from
+		# outside. (Never delete+set the same header: that combo makes Caddy drop it
+		# entirely.)
+		reverse_proxy {$STREAMER_UPSTREAM} {
+			header_up Remote-User {$STREAMER_USER:elsedesk}
+		}
+	}
+}

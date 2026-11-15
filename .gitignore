@@ -1,0 +1,31 @@
+# Local config with real passwords / secrets — never commit this. `.env.<stack>` is the
+# per-stack variant a non-default ELSEDESK_STACK writes (e.g. the e2e test stack) — same secrets.
+.env
+.env.*
+
+# Dependencies and build output — rebuilt from source by docker compose.
+node_modules/
+**/dist/
+dist/
+*.tsbuildinfo
+
+# Logs and OS junk.
+*.log
+.DS_Store
+
+# Test report written by `npm test` (node --test JUnit reporter); CI reads it, we don't commit it.
+test-results.xml
+
+# Claude Code tooling (preview launch configs, etc.) — not product.
+.claude/
+
+# Maven build output for the Guacamole auth extension (built inside Docker)
+streamers/guacamole/web/ext/target/
+
+# OCR language data downloaded by tesseract.js at test time (cached in a temp dir).
+*.traineddata
+
+# Playwright e2e output.
+playwright-report/
+test-results/
+.last-run.json

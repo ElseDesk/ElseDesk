@@ -1,0 +1,15 @@
+{
+  "name": "@elsedesk/shared",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  }
+}

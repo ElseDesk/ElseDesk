@@ -1,0 +1,15 @@
+# Generated / vendored — not ours to format.
+node_modules/
+**/dist/
+*.tsbuildinfo
+test-results.xml
+package-lock.json
+
+# Hand-managed formatting Prettier must stay out of:
+#  - Markdown: one paragraph per line, soft-wrapped (see CLAUDE.md).
+#  - YAML: docker-compose + the CI workflow have deliberate, aligned comments.
+#  - Caddyfile: not a format Prettier understands.
+*.md
+*.yml
+*.yaml
+infra/caddy/

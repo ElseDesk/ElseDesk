@@ -1,0 +1,14 @@
+{
+  "name": "@elsedesk/gate",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@elsedesk/shared": "*"
+  }
+}

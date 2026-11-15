@@ -1,0 +1,117 @@
+name: CI
+
+# The gate for every PR into main (and a re-check on main itself after merge). Two jobs:
+#   check — types · tests · lint (`npm test`), the fast gate and the required check.
+#   e2e   — the local browser suite, runs ONLY if `check` passed (needs: check), so a red gate
+#           never burns ~20 min of e2e. Skipped when the change is docs only (see `changes` below).
+#           The real VPS suite runs weekly (weekly.yml).
+# HARD RULE: this file holds no test logic — each job just runs an npm script you can run by hand
+# (`npm test`, `npm run test:e2e`). See docs/dev/ci.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  checks: write        # the test reporter publishes the per-test report as a check run
+  pull-requests: read  # the changes filter lists a PR's files through the GitHub API
+
+concurrency:           # a new push to the same ref cancels the older, still-running check
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: "types · tests · lint"   # shows as "CI / types · tests · lint"; also the required-check context
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}   # 'false' = docs-only change → the e2e job skips
+    steps:
+      # Third-party actions are pinned to a full commit SHA (a tag can be moved).
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      # Does this change touch anything besides docs? Docs = any Markdown file or LICENSE —
+      # nothing the e2e suite runs reads them. `code` is 'true' if any changed file is NOT docs.
+      # On a PR it compares against the base branch; on main, against the commit before the push.
+      # If this step fails, `code` stays empty and e2e still runs: fail toward testing, never skipping.
+      - id: changes
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        continue-on-error: true
+        with:
+          predicate-quantifier: every         # a file counts only if it matches ALL rules below
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!LICENSE'
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .tool-versions   # single source of truth
+          cache: npm
+      - run: npm ci
+      - run: npm test                         # typecheck + unit tests + compose + shellcheck
+
+      # Turn the JUnit file `npm test` wrote into a readable report + inline PR annotations.
+      - uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0
+        if: always()                          # publish results even when the gate failed
+        continue-on-error: true               # display only — a reporter hiccup must never block a merge
+        with:
+          name: tests
+          path: test-results.xml
+          reporter: java-junit                # node --test emits standard JUnit XML
+          fail-on-empty: 'false'              # a typecheck-only failure writes no XML — don't error
+
+  # The LOCAL e2e suite (both streamers) — runs ONLY if the gate above passed (needs: check), so a
+  # red gate never wastes ~20 min of e2e. Heavy, so it's its own check, separate from the fast gate.
+  # A docs-only change skips it (`code` is 'false'). A job skipped by its `if:` reports as passed, so
+  # this stays safe once e2e is a required check (a skipped *workflow* would hang as "pending").
+  # Thin like the gate: the logic lives in `npm run test:e2e`, not here. Whether this is a *required*
+  # check is a branch-protection setting (repo-setup.md) — start non-required, flip it once stable.
+  #
+  # Both streamers run SEQUENTIALLY in this one job (they share a host port locally — see
+  # lib/config.ts). One-job-per-streamer was tried and parked: separate runners each repeat the
+  # whole setup (npm ci, Chrome, ffmpeg) and rebuild the shared images for no wall-clock win.
+  # Revisit only with a shared build cache (ROADMAP → "Testing & CI").
+  e2e:
+    name: "e2e → local"
+    needs: check
+    if: needs.check.outputs.code != 'false'   # empty (filter failed) still runs e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Third-party actions pinned to a full commit SHA (a tag can be moved) — same as the gate.
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+      - name: Install dependencies (npm ci)
+        run: npm ci
+      # The suite drives the system Google Chrome (channel:"chrome") and records run videos (ffmpeg).
+      - name: Install Chrome for Playwright
+        run: npx playwright install --with-deps chrome
+      - name: Install ffmpeg (records run videos)
+        run: npx playwright install ffmpeg
+      # ubuntu-latest (24.04) restricts unprivileged user namespaces by default
+      # (apparmor_restrict_unprivileged_userns=1). That blocks the Selkies desktop's image sandbox
+      # (glycin → bwrap → userns) and renders it black — a real 24.04 limitation (Selkies works on
+      # 22.04 and 26.04; the default Guacamole desktop is unaffected). Permit it on this throwaway
+      # runner so Selkies genuinely renders here (a real gate, not masked). See SECURITY.md + ROADMAP.
+      - name: Permit unprivileged userns (Selkies desktop, CI-only)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Run e2e suite (local, both streamers)
+        run: npm run test:e2e
+
+      # The HTML report (videos + traces + screenshots + snapshot diffs) as a downloadable artifact,
+      # on pass or fail — this is how a human reviews a run: `npx playwright show-report <dir>`.
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: e2e-local-report
+          path: playwright-report/
+          retention-days: 7

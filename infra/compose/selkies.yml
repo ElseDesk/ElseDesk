@@ -1,0 +1,36 @@
+# Streamer overlay: Selkies (experimental).
+#
+# Selkies is one container: the desktop with Selkies streaming built in. Caddy proxies
+# straight to it after the gate approves — no helper containers, no auth handoff (Selkies
+# has no login of its own). The desktop is created by ops (after the encrypted home is
+# mounted), so here we only BUILD its image and declare the networks.
+#
+# Use: COMPOSE_FILE=docker-compose.yml:infra/compose/selkies.yml
+# ELSEDESK_STACK names the stack (see docker-compose.yml); default keeps today's names.
+name: ${ELSEDESK_STACK:-elsedesk}
+
+networks:
+  # The desktop's internet. Ops also ensures this exists at unlock time (no compose
+  # service sits on it), but declaring it keeps `compose down` tidy.
+  egress:
+    name: ${ELSEDESK_STACK:-elsedesk}-egress
+  # Caddy ↔ desktop, and NOTHING else. The gate is deliberately not here: the desktop
+  # (user workload, assume hostile) must not be able to reach the gate directly and
+  # spoof X-Forwarded-For past the login rate limit. Guacamole's layout gets the same
+  # property from its desklink network.
+  streamlink:
+    name: ${ELSEDESK_STACK:-elsedesk}-streamlink
+    internal: true
+
+services:
+  # Build-only: makes `docker compose --profile build build` produce the image. Ops runs
+  # the real desktop container itself; this service never starts (profile-gated).
+  desktop:
+    profiles: ["build"]
+    build:
+      context: ./streamers/selkies
+    image: elsedesk-desktop-selkies
+
+  # Caddy must reach the desktop on streamlink (the desktop is NOT on the app network).
+  caddy:
+    networks: [edge, app, streamlink]

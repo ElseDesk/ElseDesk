@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The ElseDesk auth extension: one class, zero runtime dependencies.
+     guacamole-ext (and the servlet API it exposes) are "provided": Guacamole itself
+     supplies them at runtime, so the built jar contains only our class + manifest.
+     The versions here MUST match the Guacamole image in ../Dockerfile. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>org.elsedesk</groupId>
+  <artifactId>elsedesk-auth</artifactId>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- The guacamole/guacamole:1.6.0 image runs Temurin JRE 21. -->
+    <maven.compiler.release>21</maven.compiler.release>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.apache.guacamole</groupId>
+      <artifactId>guacamole-ext</artifactId>
+      <version>1.6.0</version>
+      <scope>provided</scope>
+    </dependency>
+    <!-- guacamole-ext 1.6.0 builds against the old javax servlet API (2.5);
+         Credentials.getRequest() returns a javax HttpServletRequest. -->
+    <dependency>
+      <groupId>javax.servlet</groupId>
+      <artifactId>servlet-api</artifactId>
+      <version>2.5</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+</project>
