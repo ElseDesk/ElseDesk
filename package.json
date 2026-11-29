@@ -1,6 +1,5 @@
 {
   "name": "elsedesk",
-  "version": "0.1.0-alpha",
   "private": true,
   "description": "A real Linux desktop in the cloud, in the browser, behind a password. Encrypted at rest, with a duress password. Alpha.",
   "license": "AGPL-3.0-or-later",

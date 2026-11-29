@@ -337,6 +337,8 @@ Every project / network / volume / container name, plus the host data dir, deriv
 
 **The self-contained installer** (`scripts/release/make-installer.sh`): one shell script embedding the tracked source as a base64 tarball; on the box it self-extracts to `/opt/elsedesk` and runs `bootstrap.sh`. Needs only curl + tar — no git, no tokens. `scripts/dev/dev-up.sh` / `dev-down.sh` are the same flow for a local machine (localhost:8088, `LOCAL=1`).
 
+**Releases:** a maintainer runs the release workflow (`.github/workflows/release.yml`) with a version number. It takes the newest commit on `main`, checks that CI passed on it (e2e included), builds the installer from it, and creates the tag and the release — with a SHA-256 checksum — in one step. Every release is **latest**, the one the install command downloads. Versions stay `0.x` until the security audit. *Why CI:* the installer must be exactly the reviewed code on `main`; a laptop build could carry uncommitted edits. How-to: `docs/dev/release.md`.
+
 ## 9. Version pinning (tiered, deliberate)
 
 How to read the table: the more a piece is exposed, privileged, or session-seeing, the harder it is pinned.

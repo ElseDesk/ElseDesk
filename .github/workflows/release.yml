@@ -1,0 +1,39 @@
+name: release
+
+# Publishes a release of the newest commit on main: Actions → release → Run workflow, then type
+# the version (vX.Y.Z). Thin wrapper, like ci.yml: the logic is in scripts/release/publish.sh
+# (shellchecked by `npm test`). See docs/dev/release.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, like v0.2.0"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: "publish release"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag + release, upload the files
+      checks: read # read CI's results for the commit
+    steps:
+      # Pinned to a full commit SHA, same as ci.yml.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      # The script reads the version from env. Never paste ${{ inputs.version }} into the run
+      # line: GitHub would insert the typed text into the shell command (injection).
+      - run: sh scripts/release/publish.sh
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
