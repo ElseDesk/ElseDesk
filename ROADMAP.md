@@ -72,6 +72,7 @@ These gate "real use". Until they're done, treat ElseDesk as a demo.
 - **Settle what an ops restart does to a live session.** The gocryptfs daemon dies with the ops container; if its dead mount still reads as mounted, ops' startup reconcile could keep "running" over a dead home instead of coming up locked. Test on a real host; the safe fix may be to always tear down on ops start.
 - **Sharpen the setup password-change guard.** Setup refuses a re-run that would change the access password. Two refinements: don't over-refuse a box that was set up but never logged in; give a malformed credentials file the same friendly message as a mismatch.
 - **A re-run keeps the chosen streamer.** Setup reads the streamer only from the command (`STREAMER=…`), so re-running the installer without it silently moves a Selkies box back to Guacamole (files are kept; the guide now warns). Default to the box's current setting instead.
+- **A failed update must not take the box down.** A re-run stops the running stack *before* it builds. So any failed build (a registry hiccup, a broken package) leaves the box down until the next re-run. The data is safe. Stop the old stack only right before starting the new one.
 - **Cut a leaked session's live stream on re-login.** A new login evicts the old session, but an already-open stream isn't re-checked per frame. Verify whether the streamer drops the old connection when the owner reconnects; if not, make ops/gate do it. Until then, **Lock** is the real "cut everyone off".
 - **Preserve a short tail of the desktop's logs** (RAM-only, capped, scrubbed) across teardowns, so the next mystery is debuggable after the fact — today those logs die with the container.
 - **Verify the localStorage healer's token-clearing is still needed** now that header-auth re-authenticates every request; if not, shrink the one product script further.
@@ -80,6 +81,7 @@ These gate "real use". Until they're done, treat ElseDesk as a demo.
 
 - **Automated update watching.** Watch our pinned versions (base images, apt, npm, GitHub Actions) for security releases; open a tracked bump; rebuild and test; a human approves. First cheap step: GitHub-native Dependabot for the Actions pins. Then move the critical image pins from exact tags to immutable digests, managed by that tooling.
 - **Pin the Docker installer.** `bootstrap.sh` fetches get.docker.com and runs it — the standard path, but unpinned. Fetch a known release with a checksum instead, like everything else we pin.
+- **Catch a frozen desktop base.** The desktop bases are rolling tags on Docker Hub. If LinuxServer stopped publishing there, builds would keep working, but the base would stop getting security patches — and nothing would tell us. A CI check should fail when a base image is more than a few weeks old.
 
 ## Research first — decide after we learn more
 
