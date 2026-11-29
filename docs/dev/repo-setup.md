@@ -12,11 +12,15 @@ REPO=ElseDesk/ElseDesk   # owner/name of the repo to configure
 
 Keeps `main`'s history linear (no merge bubbles).
 
+A squash merge makes one commit on `main`: the PR title, plus `(#N)` that links to the PR. The body stays empty. Why: GitHub's default pastes in every commit message from the branch, and early ones can describe things the PR later changed. The PR description is the place for the details.
+
 ```sh
 gh api -X PATCH "repos/$REPO" \
   -F allow_merge_commit=false \
   -F allow_squash_merge=true \
-  -F allow_rebase_merge=true
+  -F allow_rebase_merge=true \
+  -f squash_merge_commit_title=PR_TITLE \
+  -f squash_merge_commit_message=BLANK
 ```
 
 ## 2. The `main` ruleset
@@ -112,3 +116,14 @@ gh api -X PUT "repos/$REPO/private-vulnerability-reporting"
 # A one-line description for the repo page and search results.
 gh repo edit "$REPO" --description "A private Linux desktop in the browser — encrypted at rest, with a duress password. Alpha."
 ```
+
+## 4. Immutable releases
+
+Once published, a release's files and tag are locked — no one can swap the installer. Turn it on **before** the first release: it covers only releases published after that.
+
+```sh
+gh api -X PUT "repos/$REPO/immutable-releases"
+gh api "repos/$REPO/immutable-releases"   # check: → {"enabled": true, ...}
+```
+
+Or in the web UI: **Settings → General → Releases → Enable release immutability**.

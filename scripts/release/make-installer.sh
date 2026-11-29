@@ -9,8 +9,8 @@
 # no build output, and never the .env (all gitignored). No secrets are baked in.
 #
 # Usage:   sh scripts/release/make-installer.sh [output-path]
-# Publish: upload the output where the README's install command points (details:
-#          docs/dev/README.md).
+# Publish: don't upload it by hand — the release workflow builds and publishes it
+#          (docs/dev/release.md).
 set -eu
 cd "$(dirname "$0")/../.."
 
