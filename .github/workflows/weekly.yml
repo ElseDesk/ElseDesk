@@ -6,6 +6,13 @@ name: weekly
 # stretches, so a nightly run is mostly waste; weekly still catches world-drift (a new Ubuntu AMI, base
 # images, apt). See docs/dev/ci.md.
 #
+# Which installer goes on the box (E2E_INSTALLER in scripts/release/e2e-vps.sh):
+#   - a scheduled run → `release`: the box downloads the latest release from the README's URL — the
+#     file users actually get. (A scheduled run has no inputs, so `inputs.installer` is empty.)
+#   - the Run button → you choose; default `build`: the installer is built from the branch you picked.
+#     Run it on main with `build` before a release (docs/dev/release.md).
+# The tests always come from the checked-out branch.
+#
 # Cleanup is TWO guards (see scripts/release/e2e-vps.sh): the wrapper's shell `trap` (immediate, every
 # normal/failed/cancelled exit) + the `reap` job below (the backstop for a hard-killed runner). Because
 # the VPS run is weekly, the coupled reaper runs weekly too — it is its own floor, no separate schedule.
@@ -16,7 +23,16 @@ name: weekly
 # the actions are SHA-pinned.
 on:
   # schedule removed for now — manual runs only
-  workflow_dispatch: {} # the manual "Run" button
+  workflow_dispatch: # the manual "Run" button
+    inputs:
+      installer:
+        description: "Installer: build it from this branch, or download the latest release (the README's URL)"
+        type: choice
+        options: [build, release]
+        default: build
+
+# Shows in the run list which installer this run tested.
+run-name: "weekly — installer: ${{ inputs.installer || 'release' }}"
 
 permissions:
   contents: read
@@ -73,7 +89,10 @@ jobs:
       # The script creates a throwaway box (tagged gh-run-id=$GITHUB_RUN_ID so the reap job can find
       # it), installs the real installer, runs the tests, DELETES it. E2E_UBUNTU_VERSION comes from the
       # matrix: Guacamole on 24.04, Selkies on 26.04 (24.04's userns restriction renders Selkies black).
+      # E2E_INSTALLER: see the top of this file (scheduled → release; Run button → your choice).
       - name: Run e2e suite on an ephemeral VPS (${{ matrix.streamer }})
+        env:
+          E2E_INSTALLER: ${{ inputs.installer || 'release' }}
         run: AWS_PROFILE="" STREAMER=${{ matrix.streamer }} E2E_UBUNTU_VERSION=${{ matrix.ubuntu }} npm run test:e2e:vps:ephemeral
 
       # The HTML report (videos + traces + screenshots) as a downloadable artifact, pass or fail —
