@@ -5,11 +5,7 @@ What comes after this alpha, roughly in order. The product itself is [`docs/requ
 ## Up next
 
 - **Bring back the weekly test on a real server.** The workflow is there but switched off.
-- **Check every dependency, pin the newest safe versions, and settle on Ubuntu 26.04.**
-  - Check everything we pin for known vulnerabilities: npm packages, base images, apt packages, GitHub Actions. Bump each to its newest safe version, then run the full test suite.
-  - Use Ubuntu 26.04 in CI (GitHub's `ubuntu-26.04` runner, which also lets us drop the userns sysctl workaround), on the e2e servers, and in the guide.
-  - Decide first whether 24.04 servers stay supported: 24.04 gets security updates until 2029, but Selkies renders black on a stock 24.04 host today (Guacamole is fine).
-  - Today's automated coverage is uneven: Guacamole is tested on 24.04, Selkies on 26.04, and 22.04 not at all. Make the guide's and setup's "tested" list match what we actually test.
+- **Check every dependency and pin the newest safe versions.** Check everything we pin for known vulnerabilities: npm packages, base images, apt packages, GitHub Actions. Bump each to its newest safe version, then run the full test suite.
 
 ## Before anyone relies on ElseDesk
 

@@ -80,7 +80,10 @@ What ElseDesk sells is **deniability against in-the-moment coercion**: someone w
 
 ## 7. Setup — easy for non-technical people
 
-- **One golden path:** one command on a fresh **Ubuntu LTS VPS** (22.04 / 24.04). It must be a normal virtual machine (any KVM VPS) — the shared-kernel "container" VPS (OpenVZ/Virtuozzo/LXC) some cheap hosts sell has no FUSE and is refused at step 0. Other Linux may work; setup prints the detected OS and warns when it's untested — a note, not a stop.
+- **One golden path:** one command on a fresh **Ubuntu 26.04 LTS VPS**.
+  - **Why only 26.04:** it's the newest LTS (security updates until 2031), it's the one version we test, and the experimental Selkies engine needs it (black screen on a stock 24.04).
+  - **Other Linux, older Ubuntu included, may work.** Setup prints the detected OS and warns when it's untested — a note, not a stop.
+  - **It must be a normal virtual machine** (any KVM VPS). The shared-kernel "container" VPS (OpenVZ/Virtuozzo/LXC) some cheap hosts sell has no FUSE and is refused at step 0.
 - **The host proves itself before anything matters.** Setup runs a **self-test** — a throwaway encrypted mount, no real data — so a host that can't run the encrypted volume (no FUSE, a blocking security policy) fails immediately with plain advice, not mysteriously after the passwords are set.
 - **Passwords are typed interactively, hidden** — never on the command line, never in shell history. Duress may be skipped (blank).
 - **The secret entrance** is offered with a generated suggestion (Enter accepts; or reroll, type your own, or turn it off).
@@ -90,7 +93,7 @@ What ElseDesk sells is **deniability against in-the-moment coercion**: someone w
 - **Updates are manual.** Nothing updates or reboots itself. Re-run the installer, then Restart everything from the panel. Host security patches: opt-in unattended upgrades, never auto-reboot.
 - **Backing up and removing are copy-paste recipes in the guide**: backup saves the encrypted folder (ciphertext — safe to store anywhere); removal stops the stack and deletes its files. Honest note: removal leaves the built images and the host config files setup wrote (the watchdog file; two more if auto-updates were turned on) — traces that carry the product's name. A one-command removal that clears every trace is on the roadmap.
 - The installer is one **self-contained script** — it embeds the source, so the box needs only `curl` and `tar`, no git and no accounts.
-- **Check:** fresh Ubuntu VPS, one command, two passwords → the printed HTTPS address works from another machine. Re-run → data intact. The removal recipe → gone.
+- **Check:** fresh Ubuntu 26.04 VPS, one command, two passwords → the printed HTTPS address works from another machine. Re-run → data intact. The removal recipe → gone.
 
 ## 8. The project itself
 

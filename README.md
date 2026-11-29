@@ -27,7 +27,7 @@ ElseDesk protects you from someone **pressuring you in the moment**. It does **n
 
 **Not technical?** Follow the **[step-by-step guide](docs/guide/README.md)** — it takes you from "which server do I buy" to a working desktop, assuming nothing.
 
-**Know your way around a server?** The short version: rent a small Ubuntu VPS (KVM, 2 GB RAM or more), SSH in, and run:
+**Know your way around a server?** The short version: rent a small Ubuntu 26.04 VPS (KVM, 2 GB RAM or more), SSH in, and run:
 
 ```sh
 curl -fsSL "https://github.com/ElseDesk/ElseDesk/releases/latest/download/elsedesk-install.sh" -o elsedesk-install.sh && sudo sh elsedesk-install.sh

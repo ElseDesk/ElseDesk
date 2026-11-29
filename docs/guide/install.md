@@ -20,7 +20,7 @@ curl -fsSL "https://github.com/ElseDesk/ElseDesk/releases/latest/download/elsede
 
 Both work; **Guacamole is the default**. You can switch later by re-running the installer with (or without) that setting — your desktop and files are kept.
 
-> ⚠️ **Selkies shows a black screen on Ubuntu 24.04** — a security policy on that Ubuntu version blocks a sandbox feature Selkies needs (details in [`SECURITY.md`](../../SECURITY.md)). It works on 26.04 (where our weekly Selkies test runs — the installer prints a "less-tested" note there; that's expected) and on 22.04. The default engine, Guacamole, works everywhere. Advanced users can allow it on 24.04 with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` — but that removes one layer of the host's own hardening and resets at reboot, so we don't recommend it.
+> ⚠️ **Selkies needs Ubuntu 26.04.** On 24.04 it shows a black screen: a security policy there blocks a sandbox feature Selkies needs (details in [`SECURITY.md`](../../SECURITY.md)). The default engine, Guacamole, is fine on both. Advanced users can allow it on 24.04 with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` — but that removes one layer of the host's own hardening and resets at reboot, so we don't recommend it.
 
 ## What to expect while it runs
 

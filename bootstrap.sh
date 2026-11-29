@@ -34,8 +34,8 @@ case "$VIRT" in
 esac
 
 # --- 0b. OS note ---
-# We test on Ubuntu LTS. Other Linux may work — the real check is the capability
-# self-test just before the stack starts (§4b) — but we say plainly what is verified.
+# We test on Ubuntu 26.04 LTS only. Other Linux (older Ubuntu too) may work — the real check is
+# the capability self-test just before the stack starts (§4b) — but we say plainly what is verified.
 OS_ID=""; OS_VER=""; OS_NAME="unknown"
 if [ -r /etc/os-release ]; then
   OS_ID="$(. /etc/os-release 2>/dev/null && printf '%s' "${ID:-}")"
@@ -44,8 +44,8 @@ if [ -r /etc/os-release ]; then
 fi
 log "host OS: ${OS_NAME:-unknown}"
 case "$OS_ID:$OS_VER" in
-  ubuntu:22.04 | ubuntu:24.04) : ;; # tested targets
-  *) warn "Tested on Ubuntu 22.04 / 24.04 LTS. '${OS_NAME:-this OS}' is not one of those — it may work (the self-test below checks the critical part), but you're in less-tested territory." ;;
+  ubuntu:26.04) : ;; # the tested target
+  *) warn "Tested on Ubuntu 26.04 LTS. '${OS_NAME:-this OS}' is not that — it may work (the self-test below checks the critical part), but you're in less-tested territory." ;;
 esac
 
 # --- 1. Docker (+ the compose v2 plugin) ---
@@ -181,7 +181,7 @@ if [ "${SKIP_SELFTEST:-0}" != "1" ]; then
   log "checking this host can mount the encrypted volume…"
   docker compose run --rm --no-deps ops node dist/index.js selftest \
     || die "Host self-test failed — this server cannot mount the encrypted volume (FUSE).
-  Tested on Ubuntu 22.04 / 24.04 LTS on an ordinary virtual machine. Likely causes: a host
+  Tested on Ubuntu 26.04 LTS on an ordinary virtual machine. Likely causes: a host
   security policy (AppArmor/SELinux) blocking FUSE, or a shared-kernel \"container\" VPS
   (OpenVZ/Virtuozzo/LXC). To try anyway: re-run with SKIP_SELFTEST=1 (not recommended)."
 fi
