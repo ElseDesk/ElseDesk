@@ -245,7 +245,7 @@ Created by ops via the Docker Engine API over the unix socket (~200 lines, no cl
 
 - Image from `DESKTOP_IMAGE`; binds only the plain dir; networks with alias = container name.
 - `shm` 1 GB; `Memory` cap = bootstrap-computed (host − 1 GB) with `MemorySwap` = `Memory` (no swap for it); `PidsLimit` 4096; `CpuShares` 512 (the chassis wins under load).
-- `seccomp=unconfined` + `apparmor=unconfined` — desktop apps sandbox *themselves* with bwrap (GTK's image loader, Flatpak), which needs unprivileged user namespaces; the default profiles block that (the XFCE panel crashed to a black screen without this). A defense-in-depth drop on the **desktop only**, disclosed in `SECURITY.md`; a userns-only custom profile is on the roadmap. NB: stock Ubuntu **24.04** blocks user namespaces at the *host* level even for unconfined containers, so **Selkies** renders black there (works on 22.04 and 26.04); Guacamole's desktop is unaffected everywhere.
+- `seccomp=unconfined` + `apparmor=unconfined` — desktop apps sandbox *themselves* with bwrap (GTK's image loader, Flatpak), which needs unprivileged user namespaces; the default profiles block that (the XFCE panel crashed to a black screen without this). A defense-in-depth drop on the **desktop only**, disclosed in `SECURITY.md`; a userns-only custom profile is on the roadmap. NB: stock Ubuntu **24.04** blocks user namespaces at the *host* level even for unconfined containers, so **Selkies** renders black there. On 26.04, the one version we test, it works. Guacamole's desktop is unaffected.
 - tmpfs `/tmp`, `/var/tmp`, `/run` (`rw,nosuid,nodev,exec` — the init runs binaries from `/run`).
 - `RestartPolicy: no` — ops owns restarts. Recreated on every unlock → a fresh writable layer.
 
@@ -296,7 +296,7 @@ Each Docker network below is a private wire between exactly the listed container
 POSIX shell, ~200 lines, in this order:
 
 1. Fail fast without `/dev/fuse` (what rules out a shared-kernel "container" VPS), with a plain message.
-2. Print the **host OS**; warn if it is not a tested Ubuntu LTS (22.04 / 24.04) — a note, not a gate.
+2. Print the **host OS**; warn if it is not Ubuntu 26.04 LTS (the one version we test) — a note, not a gate.
 3. Install Docker (get.docker.com) + the compose v2 plugin if missing.
 4. Compute the desktop memory cap (host RAM − 1 GB, floor 512 MB).
 5. Write a **systemd watchdog** (`RuntimeWatchdogSec=30`, opt-out `NO_WATCHDOG=1`) so a truly hung host reboots itself — and comes back locked.

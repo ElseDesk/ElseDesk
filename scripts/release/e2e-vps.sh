@@ -10,8 +10,8 @@
 #
 # Two guards against a leaked (paid) box — teardown must ALWAYS run:
 #   1. a shell `trap` on EXIT/INT/TERM — terminates the box + deletes its security group when the
-#      script exits OR is signalled. GitHub cancels / times-out a job with SIGTERM, and on
-#      ubuntu-latest `/bin/sh` is dash, whose EXIT-only trap does NOT fire on a signal — so we must
+#      script exits OR is signalled. GitHub cancels / times-out a job with SIGTERM, and on the
+#      Ubuntu runner `/bin/sh` is dash, whose EXIT-only trap does NOT fire on a signal — so we must
 #      list INT and TERM explicitly, or a cancelled/timed-out job would leak the box. This is the
 #      immediate guard, and it covers every normal / failed / cancelled exit path.
 #   2. an external reaper (`e2e-vps-reap.sh`) that runs AFTER the workflow, on its own runner (a `reap`
@@ -34,6 +34,7 @@
 #   E2E_VPS_KEY       ~/.ssh/E2E_SSH_KEY_FILE.pem  the matching local private key
 #   INSTANCE_TYPE     t3.medium              (your IAM user should forbid anything bigger)
 #   E2E_VOLUME_GB     30                     root disk (the 8 GB AMI default is too small)
+#   E2E_UBUNTU_VERSION 26.04                the box's Ubuntu
 #   E2E_GREP          (unset)                run only tests whose title matches (debug one test)
 #
 # In CI the box is also tagged `gh-run-id=$GITHUB_RUN_ID` (auto-set by GitHub Actions) so the coupled
@@ -71,8 +72,8 @@ command -v scp >/dev/null || { echo "[e2e-vps] need scp"; exit 1; }
 [ -f "$KEY_FILE" ]          || { echo "[e2e-vps] private key not found: $KEY_FILE"; exit 1; }
 aws sts get-caller-identity >/dev/null || { echo "[e2e-vps] aws not configured (no creds?)"; exit 1; }
 
-# --- latest Ubuntu AMI (Canonical's account); E2E_UBUNTU_VERSION overrides (default 24.04) ---
-UBUNTU_VERSION="${E2E_UBUNTU_VERSION:-24.04}"
+# --- latest Ubuntu AMI (Canonical's account); E2E_UBUNTU_VERSION overrides (default 26.04) ---
+UBUNTU_VERSION="${E2E_UBUNTU_VERSION:-26.04}"
 AMI_INFO="$(aws ec2 describe-images --owners 099720109477 \
   --filters "Name=name,Values=ubuntu/images/hvm-ssd*/ubuntu-*-${UBUNTU_VERSION}-amd64-server-*" 'Name=state,Values=available' \
   --query 'sort_by(Images,&CreationDate)[-1].[ImageId,RootDeviceName]' --output text)"
@@ -104,7 +105,7 @@ cleanup() {
   [ -n "$SG_ID" ] && aws ec2 delete-security-group --group-id "$SG_ID" >/dev/null 2>&1
   echo "[e2e-vps] cleaned up."
 }
-# EXIT alone is not enough: dash (ubuntu-latest's /bin/sh) skips an EXIT-only trap on a signal, and
+# EXIT alone is not enough: dash (the GitHub runner's /bin/sh) skips an EXIT-only trap on a signal, and
 # GitHub cancels / times-out a job with SIGTERM — so a bare EXIT trap would leak the box. Trap the
 # signals to `exit`, which then runs the EXIT trap: cleanup fires exactly once on any exit path.
 trap cleanup EXIT

@@ -26,7 +26,8 @@ concurrency:           # a new push to the same ref cancels the older, still-run
 jobs:
   check:
     name: "types · tests · lint"   # shows as "CI / types · tests · lint"; also the required-check context
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: we choose when to move to a new Ubuntu.
+    runs-on: ubuntu-26.04
     outputs:
       code: ${{ steps.changes.outputs.code }}   # 'false' = docs-only change → the e2e job skips
     steps:
@@ -80,7 +81,7 @@ jobs:
     name: "e2e → local"
     needs: check
     if: needs.check.outputs.code != 'false'   # empty (filter failed) still runs e2e
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       # Third-party actions pinned to a full commit SHA (a tag can be moved) — same as the gate.
@@ -98,13 +99,6 @@ jobs:
         run: npx playwright install --with-deps chrome
       - name: Install ffmpeg (records run videos)
         run: npx playwright install ffmpeg
-      # ubuntu-latest (24.04) restricts unprivileged user namespaces by default
-      # (apparmor_restrict_unprivileged_userns=1). That blocks the Selkies desktop's image sandbox
-      # (glycin → bwrap → userns) and renders it black — a real 24.04 limitation (Selkies works on
-      # 22.04 and 26.04; the default Guacamole desktop is unaffected). Permit it on this throwaway
-      # runner so Selkies genuinely renders here (a real gate, not masked). See SECURITY.md + ROADMAP.
-      - name: Permit unprivileged userns (Selkies desktop, CI-only)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run e2e suite (local, both streamers)
         run: npm run test:e2e
 

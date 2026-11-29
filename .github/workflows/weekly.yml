@@ -29,17 +29,12 @@ concurrency:
 jobs:
   vps:
     name: "e2e → vps (${{ matrix.streamer }})"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # Guacamole renders on the default Ubuntu 24.04; Selkies needs 26.04 — on 24.04 the host
-        # userns restriction makes its desktop black, and (unlike the local runner) we can't sysctl
-        # the box mid-install. See ROADMAP + the run step's note.
-        include:
-          - { streamer: guacamole, ubuntu: "24.04" }
-          - { streamer: selkies, ubuntu: "26.04" }
+        streamer: [guacamole, selkies]
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -71,10 +66,9 @@ jobs:
 
       # AWS_PROFILE="" → the script uses the OIDC env creds, not the local E2E_AWS_PROFILE_NAME profile.
       # The script creates a throwaway box (tagged gh-run-id=$GITHUB_RUN_ID so the reap job can find
-      # it), installs the real installer, runs the tests, DELETES it. E2E_UBUNTU_VERSION comes from the
-      # matrix: Guacamole on 24.04, Selkies on 26.04 (24.04's userns restriction renders Selkies black).
+      # it), installs the real installer, runs the tests, DELETES it.
       - name: Run e2e suite on an ephemeral VPS (${{ matrix.streamer }})
-        run: AWS_PROFILE="" STREAMER=${{ matrix.streamer }} E2E_UBUNTU_VERSION=${{ matrix.ubuntu }} npm run test:e2e:vps:ephemeral
+        run: AWS_PROFILE="" STREAMER=${{ matrix.streamer }} npm run test:e2e:vps:ephemeral
 
       # The HTML report (videos + traces + screenshots) as a downloadable artifact, pass or fail —
       # same as the local suite in ci.yml. One per streamer (the matrix runs on separate runners), so
@@ -91,12 +85,12 @@ jobs:
   # so it still fires if a vps runner was hard-killed before its trap could tear the box down. It
   # terminates this run's box (found by the gh-run-id tag) plus any older stray e2e box. It needs no
   # extra IAM (DescribeInstances + TerminateInstances are already in the role) and no npm deps — just
-  # the aws CLI (preinstalled on ubuntu-latest) and the shell reaper.
+  # the aws CLI (preinstalled on the runner) and the shell reaper.
   reap:
     name: cleanup
     needs: [vps]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Checkout

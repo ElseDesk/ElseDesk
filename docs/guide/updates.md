@@ -28,6 +28,8 @@ printf 'Unattended-Upgrade::Automatic-Reboot "false";\n' | sudo tee /etc/apt/apt
 
 (Adding `ENABLE_AUTO_SECURITY_UPDATES=1` in front of an installer run does exactly the same — handy the next time you're updating ElseDesk anyway.)
 
+**Other Ubuntu versions or other Linux** may work, but we test only Ubuntu 26.04.
+
 ## ElseDesk itself
 
 Three steps, on the server:
