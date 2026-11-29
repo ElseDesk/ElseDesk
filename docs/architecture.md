@@ -184,7 +184,7 @@ Anything obeying this can slot in later (KasmVNC is the documented third option)
 
 Three containers + our extension:
 
-- **Desktop** (`elsedesk-desktop-guac`, built from `streamers/guacamole/desktop/`): `FROM lscr.io/linuxserver/rdesktop:ubuntu-xfce` — Ubuntu + XFCE + xrdp + a working Firefox; account `abc`, uid 911, home `/config`.
+- **Desktop** (`elsedesk-desktop-guac`, built from `streamers/guacamole/desktop/`): `FROM docker.io/linuxserver/rdesktop:ubuntu-xfce` — Ubuntu + XFCE + xrdp + a working Firefox; account `abc`, uid 911, home `/config`.
   - *Why this base and not our own:* a hand-built ubuntu+xrdp attempt broke the browser and dropped file transfer; this base works. Honest trade-off: the tag is **rolling** (upstream offers no version pins) and the image is **deprecated upstream** — an accepted alpha risk; our own image is on the roadmap, before real use.
   - We add exactly one thing: `openssh-server` + an init script that sets `abc`'s password from `RDP_PASSWORD` and starts an **internal sshd** (port 22, never published). File transfer rides SFTP because this xrdp is built without FUSE, so RDP drive redirection cannot work.
   - `HEALTHCHECK`: TCP-connect to 3389 **and** 22, every 2 s.
@@ -203,7 +203,7 @@ Three containers + our extension:
 
 ### 5.4 Selkies module (experimental)
 
-One container (`elsedesk-desktop-selkies`, from `streamers/selkies/`): `FROM lscr.io/linuxserver/webtop:ubuntu-xfce` (XFCE + Selkies streaming on :3000, no inner login) + firefox-esr, thunar, xfce4-terminal, and a `flatpak` package that the product does not use (a leftover; drop it when the image is next touched — the supported app paths are proot-apps and portable apps). Same home/uid contract; `HEALTHCHECK` on :3000. Caddy proxies straight to the desktop's :3000 after forward-auth, over a dedicated **`streamlink`** network joined by caddy and the desktop **only** — the desktop is deliberately *not* on the gate's `app` network, so a compromised desktop cannot reach the gate to spoof `X-Forwarded-For` past the rate limit. Honest notes: Selkies streams from **inside** the desktop, so the desktop must keep internet (no egress-blocked-helper property), and it idles at ~20% of a core. Both are reasons it is not the default.
+One container (`elsedesk-desktop-selkies`, from `streamers/selkies/`): `FROM docker.io/linuxserver/webtop:ubuntu-xfce` (XFCE + Selkies streaming on :3000, no inner login) + firefox-esr, thunar, xfce4-terminal, and a `flatpak` package that the product does not use (a leftover; drop it when the image is next touched — the supported app paths are proot-apps and portable apps). Same home/uid contract; `HEALTHCHECK` on :3000. Caddy proxies straight to the desktop's :3000 after forward-auth, over a dedicated **`streamlink`** network joined by caddy and the desktop **only** — the desktop is deliberately *not* on the gate's `app` network, so a compromised desktop cannot reach the gate to spoof `X-Forwarded-For` past the rate limit. Honest notes: Selkies streams from **inside** the desktop, so the desktop must keep internet (no egress-blocked-helper property), and it idles at ~20% of a core. Both are reasons it is not the default.
 
 ## 6. Encryption + the mount model
 
@@ -352,9 +352,11 @@ How to read the table: the more a piece is exposed, privileged, or session-seein
 | | gocryptfs | distro build, **build fails if major < 2** |
 | | npm deps | exact via committed `package-lock.json` + `npm ci` (runtime deps: **none**; dev-only TypeScript toolchain) |
 | **Everything else** | mount-init | `alpine:3.22` |
-| | desktop bases | `lscr.io/linuxserver/rdesktop:ubuntu-xfce`, `webtop:ubuntu-xfce` — **rolling tags, unpinned** (upstream offers no version tags; accepted alpha risk — own image on the roadmap) |
+| | desktop bases | `docker.io/linuxserver/rdesktop:ubuntu-xfce`, `webtop:ubuntu-xfce` — **rolling tags, unpinned** (upstream offers no version tags; accepted alpha risk — own image on the roadmap) |
 
 Bumps are deliberate: one variable per commit, re-verify pixels in a real browser. Digest pins must be the multi-arch **index** digest, or the other CPU architecture breaks.
+
+*Why the desktop bases come from Docker Hub, not lscr.io:* lscr.io (LinuxServer's own address) forwards every request to GitHub's registry (ghcr.io). There, all LinuxServer images share one limit of 44,000 requests a minute, for everyone in the world. At busy moments a pull gets `429 Too Many Requests` and the install stops. Pulling from ghcr.io directly hits the same limit. Docker Hub has the same images (same digests), does not rate-limit LinuxServer's images today, and every install already pulls from it — so this adds no new service. The cost: if LinuxServer ever stopped publishing to Docker Hub, the bases would quietly stop getting patches (a check for that is on the roadmap).
 
 ## 10. Lifecycles (what happens when)
 

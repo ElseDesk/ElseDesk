@@ -7,7 +7,9 @@
 #
 # Selkies runs inside this container, so this container must have internet (a known
 # Selkies trade-off vs Guacamole, where the browser-facing helpers get none).
-FROM lscr.io/linuxserver/webtop:ubuntu-xfce
+#
+# Pulled from Docker Hub, not lscr.io: see docs/architecture.md §9 for why.
+FROM docker.io/linuxserver/webtop:ubuntu-xfce
 
 # A minimal, useful base set of apps into the image. More apps: the user installs into
 # the encrypted home (proot-apps / portable apps — see the guide). The flatpak package
