@@ -73,23 +73,13 @@ gh api -X PUT "repos/$REPO/private-vulnerability-reporting"
 gh repo edit "$REPO" --description "A private Linux desktop in the browser — encrypted at rest, with a duress password. Alpha."
 ```
 
-## 4. Release tags + immutable releases
+## 4. Immutable releases
 
-Pushing a `v*` tag publishes a release ([release.md](release.md)), so only org admins may create, move or delete those tags. Immutable releases lock a published release's files and tag. Turn both on **before** the first release.
+Once published, a release's files and tag are locked — no one can swap the installer. Turn it on **before** the first release: it covers only releases published after that.
 
 ```sh
-gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
-{
-  "name": "release tags",
-  "target": "tag",
-  "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
-  "rules": [ { "type": "creation" }, { "type": "update" }, { "type": "deletion" } ],
-  "bypass_actors": [ { "actor_type": "OrganizationAdmin", "bypass_mode": "always" } ]
-}
-JSON
 gh api -X PUT "repos/$REPO/immutable-releases"
 gh api "repos/$REPO/immutable-releases"   # check: → {"enabled": true, ...}
 ```
 
-Or in the web UI: **Settings → Rules → Rulesets → New tag ruleset** (`v*`; restrict creations, updates and deletions; bypass: organization admins), and **Settings → General → Releases → Enable release immutability**.
+Or in the web UI: **Settings → General → Releases → Enable release immutability**.
