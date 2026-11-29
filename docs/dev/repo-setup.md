@@ -12,11 +12,15 @@ REPO=ElseDesk/ElseDesk   # owner/name of the repo to configure
 
 Keeps `main`'s history linear (no merge bubbles).
 
+A squash merge makes one commit on `main`: the PR title, plus `(#N)` that links to the PR. The body stays empty. Why: GitHub's default pastes in every commit message from the branch, and early ones can describe things the PR later changed. The PR description is the place for the details.
+
 ```sh
 gh api -X PATCH "repos/$REPO" \
   -F allow_merge_commit=false \
   -F allow_squash_merge=true \
-  -F allow_rebase_merge=true
+  -F allow_rebase_merge=true \
+  -f squash_merge_commit_title=PR_TITLE \
+  -f squash_merge_commit_message=BLANK
 ```
 
 ## 2. Branch protection on `main`
