@@ -8,6 +8,7 @@ You push a version tag; CI builds and publishes the release.
 - **Middle number** for new features, or changes that may break an existing install. **Last number** for a small fix.
 - Plain `vX.Y.Z` tags only. The workflow refuses anything else.
 - Never reuse a number. A broken release is fixed by the next one.
+- The version lives only in the git tag. Our `package.json` files have no `version` field, on purpose.
 
 ## How to release
 
