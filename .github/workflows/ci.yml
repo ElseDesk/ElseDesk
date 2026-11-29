@@ -1,10 +1,12 @@
 name: CI
 
 # The gate for every PR into main (and a re-check on main itself after merge). Two jobs:
-#   check — types · tests · lint (`npm test`), the fast gate and the required check.
+#   check — types · tests · lint (`npm test`), the fast gate.
 #   e2e   — the local browser suite, runs ONLY if `check` passed (needs: check), so a red gate
 #           never burns ~20 min of e2e. Skipped when the change is docs only (see `changes` below).
 #           The real VPS suite runs weekly (weekly.yml).
+# Both jobs are required checks (the `main` ruleset, docs/dev/repo-setup.md). Their `name:` is the
+# check name there — rename a job, update the ruleset too.
 # HARD RULE: this file holds no test logic — each job just runs an npm script you can run by hand
 # (`npm test`, `npm run test:e2e`). See docs/dev/ci.md.
 on:
@@ -66,9 +68,9 @@ jobs:
   # The LOCAL e2e suite (both streamers) — runs ONLY if the gate above passed (needs: check), so a
   # red gate never wastes ~20 min of e2e. Heavy, so it's its own check, separate from the fast gate.
   # A docs-only change skips it (`code` is 'false'). A job skipped by its `if:` reports as passed, so
-  # this stays safe once e2e is a required check (a skipped *workflow* would hang as "pending").
-  # Thin like the gate: the logic lives in `npm run test:e2e`, not here. Whether this is a *required*
-  # check is a branch-protection setting (repo-setup.md) — start non-required, flip it once stable.
+  # a docs-only PR still merges with e2e required (a skipped *workflow* would hang as "pending" —
+  # so never move this skip to a workflow-level `paths-ignore`).
+  # Thin like the gate: the logic lives in `npm run test:e2e`, not here.
   #
   # Both streamers run SEQUENTIALLY in this one job (they share a host port locally — see
   # lib/config.ts). One-job-per-streamer was tried and parked: separate runners each repeat the

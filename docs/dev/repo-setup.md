@@ -1,6 +1,6 @@
 # Repo settings (how `main` is protected)
 
-The merge gate has two halves. What CI runs is [`ci.md`](ci.md); this file is the other half — the **GitHub settings** (branch protection, merge methods, private vulnerability reporting). They live in GitHub, not in the code, so they don't travel with a clone: this file is how to re-create them on a new repo, or restore them if someone changes them by hand. Everything is done with the `gh` CLI so it's reviewable and repeatable.
+The merge gate has two halves. What CI runs is [`ci.md`](ci.md); this file is the other half — the **GitHub settings** (merge methods, the `main` ruleset, who has write access, private vulnerability reporting). They live in GitHub, not in the code, so they don't travel with a clone: this file is how to re-create them on a new repo, or restore them if someone changes them by hand. Everything is done with the `gh` CLI so it's reviewable and repeatable.
 
 Set the target repo once, then run the two blocks:
 
@@ -23,47 +23,87 @@ gh api -X PATCH "repos/$REPO" \
   -f squash_merge_commit_message=BLANK
 ```
 
-## 2. Branch protection on `main`
+## 2. The `main` ruleset
 
-Require the CI check + one approval before any merge. Enforced for everyone except repo admins — see the note under the list for why.
+A ruleset is GitHub's newer form of branch protection. What it enforces on `main`:
+
+- Every change goes through a PR. That includes the admin.
+- A PR merges only when both CI checks pass and it's up to date with `main`.
+- No approval is needed. Only the maintainer can merge (see [Who can merge](#who-can-merge)), so the merge is the review.
+- The admin can bypass a failing check, but only from a PR's merge box.
 
 ```sh
-gh api -X PUT "repos/$REPO/branches/main/protection" --input - <<'JSON'
+gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "checks": [ { "context": "types · tests · lint" } ] },
-  "enforce_admins": false,
-  "required_pull_request_reviews": { "required_approving_review_count": 1, "dismiss_stale_reviews": true },
-  "restrictions": null,
-  "required_linear_history": true,
-  "allow_force_pushes": false,
-  "allow_deletions": false,
-  "required_conversation_resolution": true
+  "name": "main",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/main"], "exclude": [] } },
+  "bypass_actors": [
+    { "actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request" }
+  ],
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "required_linear_history" },
+    { "type": "pull_request", "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true,
+        "allowed_merge_methods": ["squash", "rebase"] } },
+    { "type": "required_status_checks", "parameters": {
+        "strict_required_status_checks_policy": true,
+        "required_status_checks": [
+          { "context": "types · tests · lint", "integration_id": 15368 },
+          { "context": "e2e → local",          "integration_id": 15368 } ] } }
+  ]
 }
 JSON
 ```
 
-What each line buys us:
+What each part buys us:
 
-- **required_status_checks.checks — `types · tests · lint`** — the CI job in `.github/workflows/ci.yml` must be green. This string is the job's `name:` — if you rename the job, change it here too.
-- **strict: true** — the PR must be up to date with `main` before it can merge, so the merged result is what was actually tested. Costs a quick re-sync when someone else merges first.
-- **enforce_admins: false** — repo admins can bypass the gate (see the note below). Set it to `true` to bind admins too.
-- **required_pull_request_reviews: 1 + dismiss_stale_reviews** — one other maintainer must approve, and a new push drops stale approvals. You can't approve your own PR, so a lone worker needs a second person (or admin bypass).
-- **required_linear_history: true** — enforces the no-merge-commit rule from section 1 at the branch level.
-- **allow_force_pushes / allow_deletions: false** — `main` can't be force-pushed or deleted.
-- **required_conversation_resolution: true** — every PR comment must be resolved before merge.
+- **`bypass_actors` — the repo Admin role (`actor_id: 5`) with `bypass_mode: pull_request`.** The admin gets a "bypass rules" checkbox in a PR's merge box, for example after a flaky e2e run. Direct pushes to `main` stay blocked, even for the admin. So there's a way past a broken check, but no way onto `main` without a PR.
+- **`deletion`, `non_fast_forward`** — `main` can't be deleted or force-pushed.
+- **`required_linear_history`** — no merge commits. Enforces section 1 at the branch level.
+- **`pull_request`** — changes reach `main` only through a PR:
+  - **`required_approving_review_count: 0`** — the maintainer's own PR merges on green checks, with no bypass. You can't approve your own PR, so with 1 approval every merge would need a bypass, and a bypass skips the checks too.
+  - **`required_review_thread_resolution: true`** — every PR comment must be resolved before merge.
+  - **`allowed_merge_methods`** — squash or rebase, same as section 1.
+- **`required_status_checks`** — both jobs in `.github/workflows/ci.yml` must pass:
+  - **`types · tests · lint`** — the fast gate (`npm test`).
+  - **`e2e → local`** — the local e2e suite. A docs-only PR skips it, and GitHub counts a skipped job as passed (see `ci.md`).
+  - These strings are the jobs' `name:`. If you rename a job, change it here too.
+  - **`integration_id: 15368`** — GitHub Actions. A check counts only if Actions reported it, so nobody can post a fake green status another way.
+  - **`strict_required_status_checks_policy: true`** — the PR must be up to date with `main`, so the merged result is what was tested. The cost: when `main` moves, other open PRs must update and run their checks again (~20 min with e2e).
 
-**Why `enforce_admins` is `false` here.** Admins need a way to merge without waiting: their own PR (you can't approve your own), or a PR with a failing check (for example, a flaky test). So admins can skip the gate when they choose to. Everyone else stays fully gated (green + one approval). Set `enforce_admins: true` to bind admins too.
+GitHub also adds `require_extra_approval_for_unattributed_changes: true` on its own. It's about PRs opened by GitHub's own AI agent. With 0 required approvals, it doesn't block our PRs.
+
+### Who can merge
+
+Only people with **write** access can merge a PR, and only the maintainer has it. So every merge is the maintainer's, and that's the review.
+
+- **Contributors** open PRs from a fork. CI on a first-time contributor's PR waits until the maintainer clicks **Approve and run** (GitHub's default).
+- **Helpers** can get the **Triage** role. They can label, assign and close issues and PRs, but can't push or merge.
+- **Don't give anyone write access** before changing these rules. With 0 approvals required, they could merge with no review. The plan for a second maintainer is in `ROADMAP.md`.
+- **AI agents never merge or bypass.** An agent using the maintainer's `gh` login looks exactly like the maintainer to GitHub, so only a rule can stop it. That rule is in `CLAUDE.md`.
 
 ## Check what's set
 
 ```sh
-gh api "repos/$REPO/branches/main/protection" \
-  --jq '{check: .required_status_checks.checks, strict: .required_status_checks.strict, reviews: .required_pull_request_reviews.required_approving_review_count, admins: .enforce_admins.enabled, linear: .required_linear_history.enabled}'
+gh api "repos/$REPO/rules/branches/main" --jq '.[] | {type, parameters}'   # the rules in force on main
+gh api "repos/$REPO/rulesets" --jq '.[] | {id, name, enforcement}'         # the ruleset's id
+gh api "repos/$REPO/rulesets/<id>" --jq .current_user_can_bypass            # the admin should see "pull_requests_only"
 ```
+
+To change the ruleset, send the full JSON again with `-X PUT "repos/$REPO/rulesets/<id>"`.
 
 ## Order matters on a fresh repo
 
-Branch protection can only require a check GitHub has already seen. So on a new repo: land `.github/workflows/ci.yml` on `main` first (open a PR, let CI run once), **then** apply section 2. Turning protection on before the check has ever run wedges the very first PR (it waits forever on a check that doesn't exist).
+- Apply section 2 only after `.github/workflows/ci.yml` is on `main`. Until then, PRs wait forever for checks that never run.
+- If the repo still has old-style branch protection on `main`, remove it once the ruleset is on. Both would apply, and the stricter one wins: `gh api -X DELETE "repos/$REPO/branches/main/protection"`.
 
 ## 3. Security reporting + repo description
 

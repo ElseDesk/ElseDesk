@@ -46,8 +46,9 @@ One Docker host, private networks; the browser only ever talks to **Caddy** (TLS
 
 ## Git
 
-- **`main` is protected — you cannot push to it directly.** Every change goes through a PR: branch off `main`, push the branch, open a PR.
-- **A PR merges only when it's green and one maintainer has approved it.** Green = `npm test` passes in CI (types + lint + format + unit tests + compose + shell). Run `npm test` locally first — it's the exact same gate. See `docs/dev/ci.md`.
+- **`main` is protected — nobody can push to it directly, not even the admin.** Every change goes through a PR: branch off `main`, push the branch, open a PR.
+- **A PR merges only when it's green, and only the maintainer merges it.** Green = both CI checks pass: `npm test` (types + lint + format + unit tests + compose + shell) and the local e2e suite (skipped for docs-only PRs). Run `npm test` locally first — it's the exact same gate. See `docs/dev/ci.md`; the GitHub rules are in `docs/dev/repo-setup.md`.
+- **Agents never merge a PR or tick bypass. Only the maintainer merges.** An agent using the maintainer's `gh` login looks exactly like the maintainer to GitHub, so this rule is the only guard. That includes `gh pr merge` and `gh pr merge --admin`.
 - Commit small and often, so reviewers see progress. Plain commit messages.
 - **PR titles and descriptions:** simple words, brief. No type prefixes like `ci:` or `e2e:`. A squash merge turns the title into the commit on `main`, and we may adopt a commit-prefix convention later — ad-hoc prefixes would clash with it.
 - Others may be working in parallel — **`git pull --rebase origin main` before pushing your branch**.

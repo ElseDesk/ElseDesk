@@ -1,8 +1,13 @@
 # CI — the merge gate
 
-`main` is protected. Every change goes in through a PR, and a PR merges only when it's **green** and **one maintainer has approved** it. This file says what "green" means and how to get it locally. The GitHub-side settings (branch protection, merge methods) and how to re-create them on another repo live in `repo-setup.md`.
+`main` is protected. Every change goes in through a PR, and only the maintainer merges. A PR can merge only when it's **green**, meaning both CI checks pass:
 
-## Green = `npm test`
+- **`types · tests · lint`** — the fast gate, `npm test` (below).
+- **`e2e → local`** — the local e2e suite. Docs-only PRs skip it (see [e2e in CI](#e2e-in-ci)).
+
+This file says what each check runs and how to run it yourself. The GitHub-side settings (the `main` ruleset, merge methods, who can merge) and how to re-create them on another repo live in `repo-setup.md`.
+
+## The fast gate: `npm test`
 
 There is one command, and it's the normal one:
 
@@ -42,8 +47,10 @@ typecheck / compose / shell detail lives in the **check** log.
 
 The end-to-end suite (real stack, browser, both streamers) is heavy, so it's kept off the fast gate: the `check` job (types · tests · lint) reports on its own, and e2e only runs *after* it, *only if it passed*.
 
-- **`ci.yml` → the `e2e → local` job** — the LOCAL suite (both streamers) on every PR + on main, as a second job with `needs: check`. So a red gate skips e2e (no ~20 min wasted), and a green gate is followed by e2e. It builds the stack with docker compose and drives Google Chrome, and always uploads the HTML report (`e2e-local-report`) — videos + traces + snapshot diffs — for human review. Whether it's a *required* check is a branch-protection setting (`repo-setup.md`); start it non-required and make it required once it's proven stable.
-  - **Docs-only changes skip it.** If every changed file is Markdown or `LICENSE`, the job is skipped — the e2e suite reads none of them. This applies to PRs and to merges into main. The gate's first step (`dorny/paths-filter`) decides. If that step fails, e2e runs anyway. A job skipped by its `if:` reports as passed, so this stays safe once e2e is a required check.
+- **`ci.yml` → the `e2e → local` job** — the LOCAL suite (both streamers) on every PR + on main, as a second job with `needs: check`. So a red gate skips e2e (no ~20 min wasted), and a green gate is followed by e2e. It builds the stack with docker compose and drives Google Chrome, and always uploads the HTML report (`e2e-local-report`) — videos + traces + snapshot diffs — for human review.
+  - **It's a required check** (the `main` ruleset — see `repo-setup.md`). If it fails by chance (a flaky run — `ROADMAP.md` lists the known ones), re-run the failed job. The maintainer can also tick bypass in the merge box.
+  - **Docs-only changes skip it.** If every changed file is Markdown or `LICENSE`, the job is skipped — the e2e suite reads none of them. This applies to PRs and to merges into main. The gate's first step (`dorny/paths-filter`) decides. If that step fails, e2e runs anyway. A job skipped by its `if:` reports as passed, so a docs-only PR still merges.
+  - **Keep the skip inside the job.** Don't move it to `paths-ignore` at the top of the workflow. Then the check would never start on a docs-only PR, and a required check that never starts waits forever.
   - **One CI-only step:** it runs `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` first. `ubuntu-latest` is Ubuntu 24.04, which restricts unprivileged user namespaces and would render the **Selkies** desktop black (its image sandbox needs bwrap → userns; the default **Guacamole** desktop is unaffected). Permitting it on the throwaway runner lets Selkies genuinely render, so `matchIcons` stays a real gate (not masked). It's a real 24.04 limitation, not a CI hack — see SECURITY.md / ROADMAP; when GitHub's `ubuntu-26.04` runner is GA we can switch to it and drop this line.
 - **`weekly.yml`** (workflow name **`weekly`**) — the real ephemeral **VPS** run only (`e2e → vps (…)` per streamer) **weekly** (Tuesday 03:00 UTC) + on a manual "Run" button. The VPS run is slow and paid, so it's never per-PR. Weekly, not nightly: the repo sits idle for long stretches, so a nightly run is mostly waste; weekly still catches world-drift (a new Ubuntu AMI, base images, apt). The **local** suite is not repeated here — it already runs per-PR + per-merge in `ci.yml`. Like the local job, each streamer's VPS run uploads its HTML report (`e2e-vps-report-<streamer>`) — videos + traces — for human review, pass or fail.
   - **Cleanup — two guards, no in-box timer:**

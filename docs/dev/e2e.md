@@ -28,7 +28,7 @@ Every run uploads an HTML report (videos + traces) as a CI artifact — `e2e-loc
 
 ## What it deliberately is not
 
-- Not part of the `npm test` merge gate (too slow); it gates as its own PR check.
+- Not part of `npm test` (too slow); it gates as its own required PR check, skipped for docs-only PRs.
 - Not a pixel-perfect screenshot diff — it asserts "a live desktop is painting and reacting", not exact pixels.
 - Not the home of every check: fast logic lives in the unit tests (`test/*.test.mjs`); which requirement is verified where is mapped in [`e2e-requirements-coverage.md`](e2e-requirements-coverage.md).
 
