@@ -1,8 +1,9 @@
 #!/bin/sh
 # Ephemeral VPS e2e run: create a throwaway EC2 box, install ElseDesk on it with the REAL
 # installer (real Let's Encrypt HTTPS), run the browser e2e suite against it, then DELETE the box
-# — always. Three jobs: create the box, do the first install (build the installer → copy → run),
-# destroy the box. The tests themselves handle everything after that (resets, re-runs — backend.ts).
+# — always. Three jobs: create the box, do the first install (get the installer → run it), destroy
+# the box. The tests themselves handle everything after that (resets, re-runs — backend.ts).
+# The installer is either built from this checkout or the latest release (E2E_INSTALLER, below).
 #
 # It uses YOUR `aws` CLI credentials — nothing is stored here. The box is a t3.medium and lives
 # ~10-15 min per run. Give the IAM user only the permissions it needs (see test/e2e/README.md),
@@ -29,6 +30,8 @@
 # Config (env → default):
 #   AWS_PROFILE       E2E_AWS_PROFILE_NAME    the dedicated narrow profile (never your default/ops creds)
 #   STREAMER          guacamole               which streamer to install + test (one per box)
+#   E2E_INSTALLER     build                   build = make the installer from this checkout, copy it up;
+#                                             release = the box downloads the latest release (README URL)
 #   E2E_AWS_REGION    eu-north-1              region to launch in
 #   E2E_AWS_KEY_NAME  E2E_KEY_PAIR_NAME       the AWS key-pair NAME to attach
 #   E2E_VPS_KEY       ~/.ssh/E2E_SSH_KEY_FILE.pem  the matching local private key
@@ -57,6 +60,9 @@ KEY_FILE="${E2E_VPS_KEY:-$HOME/.ssh/E2E_SSH_KEY_FILE.pem}"
 TYPE="${INSTANCE_TYPE:-t3.medium}"
 VOLUME_GB="${E2E_VOLUME_GB:-30}"  # 8 GB (the AMI default) is too small for ElseDesk's images
 STREAMER="${STREAMER:-guacamole}" # one streamer per box (bootstrap installs one) → tests vps-$STREAMER
+INSTALL_FROM="${E2E_INSTALLER:-build}"
+# The README's install URL, exactly — keep the two in sync. `release` mode downloads from it.
+RELEASE_URL="https://github.com/ElseDesk/ElseDesk/releases/latest/download/elsedesk-install.sh"
 # The streamer is in the tag so two same-second runs (the nightly's matrix) can't collide on the
 # security-group name.
 TAG="elsedesk-e2e-$STREAMER-$(date +%s)"
@@ -66,6 +72,10 @@ ACCESS="test-access-pw"; DURESS="test-duress-pw"
 aws() { command aws --region "$REGION" "$@"; } # every call is regioned
 
 # --- preflight ---
+case "$INSTALL_FROM" in
+  build | release) ;;
+  *) echo "[e2e-vps] E2E_INSTALLER must be 'build' or 'release', not '$INSTALL_FROM'"; exit 1 ;;
+esac
 command -v aws >/dev/null   || { echo "[e2e-vps] need the aws CLI"; exit 1; }
 command -v scp >/dev/null || { echo "[e2e-vps] need scp"; exit 1; }
 [ -f "$KEY_FILE" ]          || { echo "[e2e-vps] private key not found: $KEY_FILE"; exit 1; }
@@ -79,7 +89,7 @@ AMI_INFO="$(aws ec2 describe-images --owners 099720109477 \
 AMI="$(printf '%s' "$AMI_INFO" | awk '{print $1}')"
 ROOT_DEV="$(printf '%s' "$AMI_INFO" | awk '{print $2}')"
 [ -n "$AMI" ] && [ "$AMI" != None ] || { echo "[e2e-vps] no Ubuntu $UBUNTU_VERSION AMI found in $REGION"; exit 1; }
-echo "[e2e-vps] region=$REGION ubuntu=$UBUNTU_VERSION type=$TYPE streamer=$STREAMER ami=$AMI root=$ROOT_DEV disk=${VOLUME_GB}GB"
+echo "[e2e-vps] region=$REGION ubuntu=$UBUNTU_VERSION type=$TYPE streamer=$STREAMER installer=$INSTALL_FROM ami=$AMI root=$ROOT_DEV disk=${VOLUME_GB}GB"
 
 # --- dry run: validate the RunInstances permission + params, create nothing ---
 if [ "${DRY_RUN:-}" = 1 ]; then
@@ -138,14 +148,30 @@ until ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8
   sleep 5
 done
 
-# --- install ElseDesk the HONEST way: build the real self-contained installer, copy it up, run it
-#     — exactly what a user does (download elsedesk-install.sh, then `sudo sh` it). It self-extracts
-#     to /opt/elsedesk and runs bootstrap.sh (real HTTPS on <ip-dashes>.sslip.io). No rsync. ---
-echo "[e2e-vps] building the installer + running it on the box (real install)…"
-INSTALLER="$(mktemp -t elsedesk-install.XXXXXX)"
-sh scripts/release/make-installer.sh "$INSTALLER" >/dev/null
-scp -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new "$INSTALLER" "ubuntu@$IP:/home/ubuntu/elsedesk-install.sh"
-rm -f "$INSTALLER"
+# --- install ElseDesk the HONEST way: put the real self-contained installer on the box and run it
+#     — what a user does (download elsedesk-install.sh, then `sudo sh` it). It self-extracts to
+#     /opt/elsedesk and runs bootstrap.sh (real HTTPS on <ip-dashes>.sslip.io). No rsync.
+#     Where the installer comes from (E2E_INSTALLER):
+#       build   — built here from this checkout, then copied up: any revision, released or not.
+#       release — the box downloads the latest release from the README's URL: what users get.
+#     The tests below always come from this checkout. That's fine while main and the latest release
+#     stay close; a test for a feature the release doesn't have yet will fail in `release` mode. ---
+if [ "$INSTALL_FROM" = release ]; then
+  # Log which release it is (the redirect names its tag) and the file's checksum (compare it with
+  # that release's SHA256SUMS by hand if you need to).
+  echo "[e2e-vps] downloading the latest release on the box (the README's URL)…"
+  ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new "ubuntu@$IP" \
+    "curl -fsS -o /dev/null -w '[e2e-vps] release: %{redirect_url}\n' '${RELEASE_URL%/download/*}' \
+      && curl -fsSL '$RELEASE_URL' -o /home/ubuntu/elsedesk-install.sh \
+      && sha256sum /home/ubuntu/elsedesk-install.sh"
+else
+  echo "[e2e-vps] building the installer from this checkout + copying it up…"
+  INSTALLER="$(mktemp -t elsedesk-install.XXXXXX)"
+  sh scripts/release/make-installer.sh "$INSTALLER" >/dev/null
+  scp -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new "$INSTALLER" "ubuntu@$IP:/home/ubuntu/elsedesk-install.sh"
+  rm -f "$INSTALLER"
+fi
+echo "[e2e-vps] running the installer on the box (real install)…"
 ssh -i "$KEY_FILE" -o StrictHostKeyChecking=accept-new "ubuntu@$IP" \
   "printf '%s\n%s\n%s\n%s\noff\n' '$ACCESS' '$ACCESS' '$DURESS' '$DURESS' | sudo env PUBLIC_IP=$IP NO_WATCHDOG=1 STREAMER=$STREAMER sh /home/ubuntu/elsedesk-install.sh"
 

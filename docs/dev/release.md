@@ -13,8 +13,9 @@ You start the release workflow with a version number; CI checks, builds and publ
 ## How to release
 
 1. Wait until CI on `main` is green for the newest commit (e2e included).
-2. **Actions → release → Run workflow**, keep the branch on `main`, and type the version, like `v0.2.0`. Or from a terminal: `gh workflow run release.yml -f version=v0.2.0`. Or ask Claude.
-3. Green means published. If the release breaks existing installs, say so on the first line of its notes (notes stay editable; files don't).
+2. Run the e2e suite on a real server against that commit: **Actions → weekly → Run workflow**, branch `main`, installer `build`. Or from a terminal: `gh workflow run weekly.yml --ref main -f installer=build`. Wait until it's green. The release workflow doesn't check this run — it's on you.
+3. **Actions → release → Run workflow**, keep the branch on `main`, and type the version, like `v0.2.0`. Or from a terminal: `gh workflow run release.yml -f version=v0.2.0`. Or ask Claude.
+4. Green means published. If the release breaks existing installs, say so on the first line of its notes (notes stay editable; files don't).
 
 ## What the workflow does
 
