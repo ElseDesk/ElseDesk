@@ -11,7 +11,9 @@
 # over SFTP (host→desktop drag-drop) — this image's xrdp is built without FUSE, so RDP
 # drive redirection can't surface files, and SFTP is the clean route.
 # Port 22 is NOT published; only guacd reaches it on the private network.
-FROM lscr.io/linuxserver/rdesktop:ubuntu-xfce
+#
+# Pulled from Docker Hub, not lscr.io: see docs/architecture.md §9 for why.
+FROM docker.io/linuxserver/rdesktop:ubuntu-xfce
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openssh-server \
