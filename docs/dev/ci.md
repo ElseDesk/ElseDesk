@@ -34,6 +34,8 @@ You need Node 22 (see `.tool-versions`) and Docker running (for checks 5 and 6).
 
 Third-party GitHub Actions are pinned to a full commit SHA (a tag can be moved under us — every dependency is attack surface). shellcheck runs from a digest-pinned image for the same reason.
 
+Every job runs on GitHub's `ubuntu-26.04` runner — pinned, not `ubuntu-latest`. GitHub moves `ubuntu-latest` on its own schedule; we move to a new Ubuntu on purpose, together with the guide and the weekly server test.
+
 ## Where you see results
 
 On the PR:
@@ -51,14 +53,14 @@ The end-to-end suite (real stack, browser, both streamers) is heavy, so it's kep
   - **It's a required check** (the `main` ruleset — see `repo-setup.md`). If it fails by chance (a flaky run — `ROADMAP.md` lists the known ones), re-run the failed job. The maintainer can also tick bypass in the merge box.
   - **Docs-only changes skip it.** If every changed file is Markdown or `LICENSE`, the job is skipped — the e2e suite reads none of them. This applies to PRs and to merges into main. The gate's first step (`dorny/paths-filter`) decides. If that step fails, e2e runs anyway. A job skipped by its `if:` reports as passed, so a docs-only PR still merges.
   - **Keep the skip inside the job.** Don't move it to `paths-ignore` at the top of the workflow. Then the check would never start on a docs-only PR, and a required check that never starts waits forever.
-  - **One CI-only step:** it runs `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` first. `ubuntu-latest` is Ubuntu 24.04, which restricts unprivileged user namespaces and would render the **Selkies** desktop black (its image sandbox needs bwrap → userns; the default **Guacamole** desktop is unaffected). Permitting it on the throwaway runner lets Selkies genuinely render, so `matchIcons` stays a real gate (not masked). It's a real 24.04 limitation, not a CI hack — see SECURITY.md / ROADMAP; when GitHub's `ubuntu-26.04` runner is GA we can switch to it and drop this line.
+  - **No host tweaks.** The runner is a stock Ubuntu 26.04 — the version the guide recommends — so both streamers render exactly as on a user's server.
 - **`weekly.yml`** (workflow name **`weekly`**) — the real ephemeral **VPS** run only (`e2e → vps (…)` per streamer) **weekly** (Tuesday 03:00 UTC) + on a manual "Run" button. The VPS run is slow and paid, so it's never per-PR. Weekly, not nightly: the repo sits idle for long stretches, so a nightly run is mostly waste; weekly still catches world-drift (a new Ubuntu AMI, base images, apt). The **local** suite is not repeated here — it already runs per-PR + per-merge in `ci.yml`. Like the local job, each streamer's VPS run uploads its HTML report (`e2e-vps-report-<streamer>`) — videos + traces — for human review, pass or fail.
   - **Cleanup — two guards, no in-box timer:**
     - The wrapper's shell `trap` tears the box down on every normal / failed / cancelled exit.
     - A **cleanup job** (`reap` in the YAML; `needs: [vps], if: always()`, on its own runner — it shows as **cleanup** in the Actions UI) is the backstop for a hard-killed runner: it runs `scripts/release/e2e-vps-reap.sh`, which terminates *this run's* box (found by a `gh-run-id` tag set at launch — it can never target a dev's own box) plus any stray older than 120 min. Run it by hand with `DRY_RUN=1 sh scripts/release/e2e-vps-reap.sh`.
     - There is deliberately **no shutdown timer inside the box** — a guard that shares fate with the box can misfire with it. No extra IAM: describe + terminate are already in the role.
 
-**How the VPS run authenticates.** AWS access is via OIDC (short-lived credentials per run — no stored cloud key); the two repo secrets are `E2E_AWS_ROLE_ARN` and `E2E_VPS_SSH_KEY`; the third-party actions are SHA-pinned. The Selkies leg runs its box on Ubuntu 26.04 (24.04 renders Selkies black; the Guacamole leg uses the default 24.04).
+**How the VPS run authenticates.** AWS access is via OIDC (short-lived credentials per run — no stored cloud key); the two repo secrets are `E2E_AWS_ROLE_ARN` and `E2E_VPS_SSH_KEY`; the third-party actions are SHA-pinned. Both legs run their box on Ubuntu 26.04 (the default in `scripts/release/e2e-vps.sh`).
 
 Here's how the OIDC role + secrets were set up (and how to reproduce on another repo) — run with an **admin** AWS profile, region `eu-north-1` (fill in `<E2E_ACCOUNT_ID>`):
 
