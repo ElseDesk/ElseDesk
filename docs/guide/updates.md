@@ -28,7 +28,7 @@ printf 'Unattended-Upgrade::Automatic-Reboot "false";\n' | sudo tee /etc/apt/apt
 
 (Adding `ENABLE_AUTO_SECURITY_UPDATES=1` in front of an installer run does exactly the same — handy the next time you're updating ElseDesk anyway.)
 
-**On an older Ubuntu, like 24.04?** You don't need to move. The default engine works there, and 24.04 gets security fixes until 2029. We test only 26.04, so an ElseDesk update prints a "less-tested" note on your server — that's expected. We haven't tested upgrading a running ElseDesk server to a new Ubuntu version in place (`do-release-upgrade`).
+**Other Ubuntu versions or other Linux** may work, but we test only Ubuntu 26.04.
 
 ## ElseDesk itself
 

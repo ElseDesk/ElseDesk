@@ -34,8 +34,8 @@ case "$VIRT" in
 esac
 
 # --- 0b. OS note ---
-# We test on Ubuntu 26.04 LTS only. Other Linux (older Ubuntu too) may work — the real check is
-# the capability self-test just before the stack starts (§4b) — but we say plainly what is verified.
+# We test on Ubuntu 26.04 LTS. Other Linux may work — the real check is the capability
+# self-test just before the stack starts (§4b) — but we say plainly what is verified.
 OS_ID=""; OS_VER=""; OS_NAME="unknown"
 if [ -r /etc/os-release ]; then
   OS_ID="$(. /etc/os-release 2>/dev/null && printf '%s' "${ID:-}")"

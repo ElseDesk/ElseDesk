@@ -34,8 +34,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Both on the box's default Ubuntu (26.04, set in scripts/release/e2e-vps.sh) — the one
-        # version the guide recommends and we test.
         streamer: [guacamole, selkies]
     steps:
       - name: Checkout
@@ -68,8 +66,7 @@ jobs:
 
       # AWS_PROFILE="" → the script uses the OIDC env creds, not the local E2E_AWS_PROFILE_NAME profile.
       # The script creates a throwaway box (tagged gh-run-id=$GITHUB_RUN_ID so the reap job can find
-      # it), installs the real installer, runs the tests, DELETES it. The box runs the script's
-      # default Ubuntu (26.04).
+      # it), installs the real installer, runs the tests, DELETES it.
       - name: Run e2e suite on an ephemeral VPS (${{ matrix.streamer }})
         run: AWS_PROFILE="" STREAMER=${{ matrix.streamer }} npm run test:e2e:vps:ephemeral
 
@@ -88,7 +85,7 @@ jobs:
   # so it still fires if a vps runner was hard-killed before its trap could tear the box down. It
   # terminates this run's box (found by the gh-run-id tag) plus any older stray e2e box. It needs no
   # extra IAM (DescribeInstances + TerminateInstances are already in the role) and no npm deps — just
-  # the aws CLI (preinstalled on GitHub's Ubuntu runner) and the shell reaper.
+  # the aws CLI (preinstalled on the runner) and the shell reaper.
   reap:
     name: cleanup
     needs: [vps]

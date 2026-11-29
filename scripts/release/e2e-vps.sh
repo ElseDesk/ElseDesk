@@ -34,7 +34,7 @@
 #   E2E_VPS_KEY       ~/.ssh/E2E_SSH_KEY_FILE.pem  the matching local private key
 #   INSTANCE_TYPE     t3.medium              (your IAM user should forbid anything bigger)
 #   E2E_VOLUME_GB     30                     root disk (the 8 GB AMI default is too small)
-#   E2E_UBUNTU_VERSION 26.04                the box's Ubuntu (the version the guide recommends)
+#   E2E_UBUNTU_VERSION 26.04                the box's Ubuntu
 #   E2E_GREP          (unset)                run only tests whose title matches (debug one test)
 #
 # In CI the box is also tagged `gh-run-id=$GITHUB_RUN_ID` (auto-set by GitHub Actions) so the coupled
@@ -73,7 +73,7 @@ command -v scp >/dev/null || { echo "[e2e-vps] need scp"; exit 1; }
 aws sts get-caller-identity >/dev/null || { echo "[e2e-vps] aws not configured (no creds?)"; exit 1; }
 
 # --- latest Ubuntu AMI (Canonical's account); E2E_UBUNTU_VERSION overrides (default 26.04) ---
-UBUNTU_VERSION="${E2E_UBUNTU_VERSION:-26.04}"  # the one version we test and recommend
+UBUNTU_VERSION="${E2E_UBUNTU_VERSION:-26.04}"
 AMI_INFO="$(aws ec2 describe-images --owners 099720109477 \
   --filters "Name=name,Values=ubuntu/images/hvm-ssd*/ubuntu-*-${UBUNTU_VERSION}-amd64-server-*" 'Name=state,Values=available' \
   --query 'sort_by(Images,&CreationDate)[-1].[ImageId,RootDeviceName]' --output text)"

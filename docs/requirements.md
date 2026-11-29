@@ -81,7 +81,7 @@ What ElseDesk sells is **deniability against in-the-moment coercion**: someone w
 ## 7. Setup — easy for non-technical people
 
 - **One golden path:** one command on a fresh **Ubuntu 26.04 LTS VPS**.
-  - **Why only 26.04:** it's the newest LTS (security updates until 2031), it's the one version we test, and the experimental Selkies engine needs it (black screen on a stock 24.04).
+  - **Why only 26.04:** it's the newest LTS (security updates until 2031), and it's the one version we test.
   - **Other Linux, older Ubuntu included, may work.** Setup prints the detected OS and warns when it's untested — a note, not a stop.
   - **It must be a normal virtual machine** (any KVM VPS). The shared-kernel "container" VPS (OpenVZ/Virtuozzo/LXC) some cheap hosts sell has no FUSE and is refused at step 0.
 - **The host proves itself before anything matters.** Setup runs a **self-test** — a throwaway encrypted mount, no real data — so a host that can't run the encrypted volume (no FUSE, a blocking security policy) fails immediately with plain advice, not mysteriously after the passwords are set.

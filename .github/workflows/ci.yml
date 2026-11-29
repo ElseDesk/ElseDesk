@@ -26,8 +26,7 @@ concurrency:           # a new push to the same ref cancels the older, still-run
 jobs:
   check:
     name: "types · tests · lint"   # shows as "CI / types · tests · lint"; also the required-check context
-    # Pinned, not ubuntu-latest: we move to a new Ubuntu on purpose, together with the guide
-    # (docs/guide/hosting.md). Same pin in every workflow.
+    # Pinned, not ubuntu-latest: we choose when to move to a new Ubuntu.
     runs-on: ubuntu-26.04
     outputs:
       code: ${{ steps.changes.outputs.code }}   # 'false' = docs-only change → the e2e job skips
@@ -100,8 +99,6 @@ jobs:
         run: npx playwright install --with-deps chrome
       - name: Install ffmpeg (records run videos)
         run: npx playwright install ffmpeg
-      # No host tweaks: the runner is a stock Ubuntu 26.04, the version the guide tells users to
-      # pick, so both streamers render here exactly as on a user's server.
       - name: Run e2e suite (local, both streamers)
         run: npm run test:e2e
 
