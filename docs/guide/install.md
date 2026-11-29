@@ -20,8 +20,6 @@ curl -fsSL "https://github.com/ElseDesk/ElseDesk/releases/latest/download/elsede
 
 Both work; **Guacamole is the default**. You can switch later by re-running the installer with (or without) that setting — your desktop and files are kept.
 
-> ⚠️ **Selkies needs Ubuntu 26.04.** On 24.04 it shows a black screen: a security policy there blocks a sandbox feature Selkies needs (details in [`SECURITY.md`](../../SECURITY.md)). The default engine, Guacamole, is fine on both. Advanced users can allow it on 24.04 with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` — but that removes one layer of the host's own hardening and resets at reboot, so we don't recommend it.
-
 ## What to expect while it runs
 
 The installer first checks your server can run the encrypted volume (see [hosting](hosting.md) — this is what rules out the cheap "container" VPS), installs Docker, and builds everything **from readable source** on your own server — no pre-built binaries to trust. The first build takes a few minutes. Along the way it asks you three things:

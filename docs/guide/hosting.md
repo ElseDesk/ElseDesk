@@ -34,7 +34,7 @@ One thing worth checking while you compare: whether **always-on DDoS protection*
 ## When you order
 
 - Choose the **Ubuntu 26.04 LTS** image. It's the one version we test.
-- No 26.04 on the list? Another provider is the safest choice. An older Ubuntu usually works too, but the installer prints a "less-tested" note, and the experimental **Selkies** engine shows a black screen on 24.04 (see [install](install.md)).
+- No 26.04 on the list? Another provider is the safest choice. An older Ubuntu usually works too, but the installer prints a "less-tested" note.
 - If it offers to add an **SSH key**, add yours (nicer than a password). If not, the provider will email you a **root password** — that's fine too.
 - After it's created, note the server's **IP address** — you'll need it next.
 
