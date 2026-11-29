@@ -95,6 +95,10 @@ The e2e suite runs on every PR (local, both streamers) and weekly against a real
 
 - **Harden the throwaway-VPS script:** vendor the OCR language file (a cold-runner flake), retry the security-group delete, per-run SSH keypair, SSH open only to the runner's IP, a pinned server image, a cloud key that can only delete our own test servers.
 - **A merge queue**, so e2e runs once per merge candidate instead of per push.
+- **Merge rules for a second maintainer.** Today only the maintainer has write access, so every merge is the maintainer's review (`docs/dev/repo-setup.md` §2). Before anyone else gets write access:
+  - Add a `CODEOWNERS` file that names the maintainer.
+  - Add a second ruleset: a code owner must approve. Make the Admin role *exempt* from it, so the maintainer's own PRs still merge on green checks.
+  - Check first that "exempt" works on GitHub's Free plan.
 - **Per-streamer e2e parallelism, only with a shared build cache** — tried without one: separate runners repeat the whole setup and rebuild the shared images for no wall-clock win.
 - **Cover more journeys:** the decoy entrance on a real VPS; backup → restore; the app-install path; milder data-loss guards (streamer swap keeps data, entrance change keeps data).
 - **Root-cause the flaky canary check.** The duress/reconfigure setup step occasionally never sees the planted desktop icon on an otherwise healthy box. Rare and not understood yet. On a failure, the report shows whether the file was written (the Desktop folder listing) and whether its icon showed (the screenshot).

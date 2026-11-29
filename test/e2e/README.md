@@ -128,4 +128,4 @@ It reads in **sparse-text mode** (each bit of text is found on its own). The def
 
 - **Both drivers pass** (guacamole + selkies). Selkies is still the experimental streamer, so keep an eye on it.
 - OCR tokens (`File System`, `Applications`, a menu entry) will need adjusting if the desktop theme changes — deterministic, but brittle by design.
-- These are **slow** (a full stack per journey). The **local** suite runs on **every PR** (both streamers, one job), as its own check that is **not required to merge**; the full suite incl. a real VPS runs **weekly**. The fast per-push gate is `npm test` (see `docs/dev/ci.md`).
+- These are **slow** (a full stack per journey). The **local** suite runs on **every PR** (both streamers, one job), as its own **required** check (skipped for docs-only PRs); the full suite incl. a real VPS runs **weekly**. The fast per-push gate is `npm test` (see `docs/dev/ci.md`).
