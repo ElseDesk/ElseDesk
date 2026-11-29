@@ -29,7 +29,7 @@ If a check fails, nothing is created — no tag, no release.
 
 The script finds CI's results by job name. Rename a job in `ci.yml`, and update `publish.sh` too — until then, releases stop (safely).
 
-Try it without publishing, from a checkout of `main`'s newest commit: `DRY_RUN=1 sh scripts/release/publish.sh v0.2.0`.
+Try it without publishing, from a checkout of `main`'s newest commit: `VERSION=v0.2.0 DRY_RUN=1 sh scripts/release/publish.sh`.
 
 ## Why every release is "latest"
 

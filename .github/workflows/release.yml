@@ -30,8 +30,9 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      # The version goes in through env, never pasted into the shell line (no injection).
-      - run: sh scripts/release/publish.sh "$VERSION"
+      # The script reads the version from env. Never paste ${{ inputs.version }} into the run
+      # line: GitHub would insert the typed text into the shell command (injection).
+      - run: sh scripts/release/publish.sh
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}

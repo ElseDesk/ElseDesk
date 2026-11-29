@@ -3,13 +3,13 @@
 # then create the tag and the release in one step. Run by .github/workflows/release.yml
 # (Actions → release → Run workflow). See docs/dev/release.md.
 #
-# Usage:   sh scripts/release/publish.sh vX.Y.Z            (in CI; needs gh + GH_TOKEN)
-# Try it:  DRY_RUN=1 sh scripts/release/publish.sh vX.Y.Z  (every check + the build, no publish;
-#          run it from a checkout of main's newest commit)
+# Usage:   VERSION=vX.Y.Z sh scripts/release/publish.sh            (in CI; needs gh + GH_TOKEN)
+# Try it:  VERSION=vX.Y.Z DRY_RUN=1 sh scripts/release/publish.sh  (every check + the build, no
+#          publish; run it from a checkout of main's newest commit)
 set -eu
 cd "$(dirname "$0")/../.."
 
-VERSION="${1:?usage: sh scripts/release/publish.sh vX.Y.Z}"
+VERSION="${VERSION:?set VERSION, like VERSION=v0.2.0}"
 DRY_RUN="${DRY_RUN:-0}"
 REPO="${GH_REPO:-ElseDesk/ElseDesk}"
 fail() { echo "error: $*" >&2; exit 1; }
