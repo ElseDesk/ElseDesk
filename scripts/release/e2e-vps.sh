@@ -97,7 +97,7 @@ IID=""; SG_ID=""
 cleanup() {
   set +e
   if [ -n "$IID" ]; then
-    echo "[e2e-vps] terminating $IID…"
+    echo "[e2e-vps] terminating ${IID}…"
     aws ec2 terminate-instances --instance-ids "$IID" >/dev/null 2>&1
     aws ec2 wait instance-terminated --instance-ids "$IID" >/dev/null 2>&1
   fi
